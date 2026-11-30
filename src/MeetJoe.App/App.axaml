@@ -29,7 +29,9 @@
                         IsVisible="{Binding StartsGroup}">
               <TextBlock Text="{Binding Sender.DisplayName}" FontWeight="Bold" FontSize="12"
                          IsVisible="{Binding !IsMine}" />
-              <TextBlock Classes="muted" FontSize="11" VerticalAlignment="Center" Text="{Binding TimeText}" />
+              <TextBlock Classes="muted" FontSize="11" VerticalAlignment="Center"
+                         Text="{Binding TimeText}" TextWrapping="NoWrap"
+                         TextTrimming="CharacterEllipsis" MaxLines="1" />
             </StackPanel>
             <Border Classes="messagebubble" Classes.mine="{Binding IsMine}"
                     Classes.continuation="{Binding IsContinuation}">

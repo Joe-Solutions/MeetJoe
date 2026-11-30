@@ -29,6 +29,28 @@ internal static class Describe
         return local.Year == today.Year ? local.ToString("MMM d") : local.ToString("MMM d, yyyy");
     }
 
+    /// <summary>Chat bubble stamp: weekday, date, and clock — e.g. "Monday, Nov 30 · 3:25 PM".</summary>
+    public static string MessageStamp(DateTimeOffset value, DateTimeOffset? now = null)
+    {
+        var local = value.ToLocalTime();
+        var today = (now ?? DateTimeOffset.Now).ToLocalTime().Date;
+        var date = local.Year == today.Year
+            ? local.ToString("MMM d")
+            : local.ToString("MMM d, yyyy");
+        return $"{local:dddd}, {date} · {local:h:mm tt}";
+    }
+
+    /// <summary>Compact stamp for quote headers — e.g. "Mon, Nov 30 · 3:25 PM".</summary>
+    public static string MessageStampShort(DateTimeOffset value, DateTimeOffset? now = null)
+    {
+        var local = value.ToLocalTime();
+        var today = (now ?? DateTimeOffset.Now).ToLocalTime().Date;
+        var date = local.Year == today.Year
+            ? local.ToString("MMM d")
+            : local.ToString("MMM d, yyyy");
+        return $"{local:ddd}, {date} · {local:h:mm tt}";
+    }
+
     public static string FileSize(long bytes) => bytes switch
     {
         < 1024 => $"{bytes} B",

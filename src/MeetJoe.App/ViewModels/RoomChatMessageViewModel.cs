@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using MeetJoe.App.Services;
 using MeetJoe.Contracts;
 
 namespace MeetJoe.App.ViewModels;
@@ -14,7 +15,9 @@ public partial class RoomChatMessageViewModel : ObservableObject
         Body = message.Body ?? string.Empty;
         Sender = context.People.Get(message.Sender);
         IsMine = message.Sender.Id == context.People.MyId;
-        TimeText = message.CreatedAt.ToLocalTime().ToString("h:mm tt");
+        TimeText = AppLayout.IsMobileHost
+            ? Describe.MessageStampShort(message.CreatedAt)
+            : Describe.MessageStamp(message.CreatedAt);
         StartsGroup = true;
         Attachments = (message.Attachments ?? [])
             .Select(a => new AttachmentViewModel(a, context))

@@ -678,6 +678,24 @@ public class FormattingTests
     }
 
     [Fact]
+    public void Message_stamps_include_weekday_date_and_time()
+    {
+        var now = new DateTimeOffset(2026, 11, 30, 15, 25, 0, TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 11, 30, 15, 25, 0)));
+        var stamp = Describe.MessageStamp(now, now);
+        Assert.Contains("Monday", stamp);
+        Assert.Contains("Nov 30", stamp);
+        Assert.Contains("3:25 PM", stamp);
+
+        var shortStamp = Describe.MessageStampShort(now, now);
+        Assert.Contains("Mon", shortStamp);
+        Assert.Contains("Nov 30", shortStamp);
+        Assert.Contains("3:25 PM", shortStamp);
+
+        var priorYear = new DateTimeOffset(2025, 12, 1, 12, 0, 0, now.Offset);
+        Assert.Contains("2025", Describe.MessageStamp(priorYear, now));
+    }
+
+    [Fact]
     public void Server_errors_are_shown_as_written_and_network_errors_are_explained()
     {
         Assert.Equal("Nope.", Describe.Error(new ApiException("Nope.", 400)));
