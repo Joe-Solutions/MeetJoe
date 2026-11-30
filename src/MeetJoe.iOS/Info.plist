@@ -8,10 +8,14 @@
 	<string>com.joesolutions.meetjoe</string>
 	<key>CFBundleName</key>
 	<string>MeetJoe</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
+	<key>XSAppIconAssets</key>
+	<string>Assets.xcassets/AppIcon.appiconset</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.38</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>7</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

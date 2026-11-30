@@ -65,6 +65,17 @@
     <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Brush.OnAccent}" />
     <Setter Property="CaretBrush" Value="{DynamicResource Brush.Accent}" />
   </Style>
+  <!-- Touch-friendly fields (login / mobile) -->
+  <Style Selector="TextBox.touch">
+    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="Padding" Value="14,14" />
+    <Setter Property="FontSize" Value="16" />
+  </Style>
+  <Style Selector="Button.primary.touch">
+    <Setter Property="MinHeight" Value="52" />
+    <Setter Property="Padding" Value="18,14" />
+    <Setter Property="FontSize" Value="16" />
+  </Style>
 
   <!-- Single-line composer for meeting / call chat (aligned with Send). -->
   <Style Selector="TextBox.roomcomposer">
@@ -385,6 +396,24 @@
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
   </Style>
   <Style Selector="Button.rail.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+  </Style>
+
+  <!-- Bottom tab (compact / mobile shell) -->
+  <Style Selector="Button.tab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+    <Setter Property="Padding" Value="0,4" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Panel}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tab.selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
   </Style>

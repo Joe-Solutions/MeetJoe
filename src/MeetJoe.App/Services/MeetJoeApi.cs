@@ -27,6 +27,12 @@ public sealed class MeetJoeApi(HttpClient http, IAuthService auth) : IMeetJoeApi
     public Task RegisterAsync(RegisterRequest request, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "api/auth/register", request, ct);
 
+    public Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "api/auth/forgot-password", request, ct);
+
+    public Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "api/auth/reset-password", request, ct);
+
     public Task<MeDto> GetMeAsync(CancellationToken ct = default) => GetAsync<MeDto>("api/me", ct);
 
     public Task<MeDto> UpdateProfileAsync(UpdateProfileRequest request, CancellationToken ct = default) =>

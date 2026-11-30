@@ -75,6 +75,15 @@ internal static class Program
                      ?? args.Select(DeepLinkParser.TryParseChatId).FirstOrDefault(id => id is not null);
         if (chatId is { } id)
             MeetJoe.App.App.PendingChatDeepLink = id;
+
+        // meetjoe://reset-password?email=…&code=…
+        foreach (var candidate in args.Prepend(deepLinkArg))
+        {
+            if (!DeepLinkParser.TryParsePasswordReset(candidate, out var resetEmail, out var resetCode))
+                continue;
+            MeetJoe.App.App.PendingPasswordReset = (resetEmail, resetCode);
+            break;
+        }
     }
 
     // Also used by the Avalonia designer.

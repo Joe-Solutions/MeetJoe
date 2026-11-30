@@ -160,14 +160,20 @@ public partial class ChatViewModel : ViewModelBase
 
     [ObservableProperty] private string? _errorMessage;
     [ObservableProperty] private MessageThreadViewModel? _thread;
-    [ObservableProperty] private bool _isMembersPanelOpen;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowMembersPanel))]
+    private bool _isMembersPanelOpen;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowEmptyState), nameof(CanManageMembers), nameof(CanRenameGroup))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowEmptyState), nameof(CanManageMembers), nameof(CanRenameGroup), nameof(ShowListPane), nameof(ShowStagePane), nameof(ShowEmptyPane), nameof(ListColumnSpan), nameof(StageColumn), nameof(StageColumnSpan))]
     private ConversationViewModel? _selected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(ShowListPane), nameof(ShowStagePane), nameof(ShowEmptyPane), nameof(ListColumnSpan), nameof(StageColumn), nameof(StageColumnSpan), nameof(ShowMembersPanel))]
+    private bool _isCompact;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyState), nameof(ShowListPane), nameof(ShowStagePane), nameof(ShowEmptyPane))]
     private bool _isStartingChat;
     [ObservableProperty] private string _newChatTitle = string.Empty;
     [ObservableProperty] private string? _newChatError;
@@ -188,7 +194,22 @@ public partial class ChatViewModel : ViewModelBase
 
     public bool HasSelection => Selected is not null;
     public bool ShowEmptyState => Selected is null && !IsStartingChat;
+    /// <summary>List column (always on desktop; list-only on compact until a chat is open).</summary>
+    public bool ShowListPane => !IsCompact || (!HasSelection && !IsStartingChat);
+    /// <summary>Thread / composer stage.</summary>
+    public bool ShowStagePane => HasSelection || IsStartingChat;
+    /// <summary>Desktop empty placeholder when nothing is open.</summary>
+    public bool ShowEmptyPane => !IsCompact && ShowEmptyState;
+    public int ListColumnSpan => IsCompact ? 3 : 1;
+    public int StageColumn => IsCompact ? 0 : 1;
+    public int StageColumnSpan => IsCompact ? 3 : 1;
+    public bool ShowMembersPanel => IsMembersPanelOpen && !IsCompact;
     public bool HasNoConversations => !IsLoading && Conversations.Count == 0;
+
+    partial void OnIsCompactChanged(bool value)
+    {
+        if (value) IsMembersPanelOpen = false;
+    }
     public bool CanManageMembers => Selected?.IsGroup == true;
     public bool CanRenameGroup =>
         Selected is { IsGroup: true, CreatedById: { } creator } && creator == _context.People.MyId;
@@ -251,6 +272,13 @@ public partial class ChatViewModel : ViewModelBase
 
     [RelayCommand]
     private void Select(ConversationViewModel conversation) => Selected = conversation;
+
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        Selected = null;
+        IsStartingChat = false;
+    }
 
     /// <summary>Opens a conversation by id (e.g. from call history). Loads the list if needed.</summary>
     public async Task OpenConversationAsync(Guid conversationId)

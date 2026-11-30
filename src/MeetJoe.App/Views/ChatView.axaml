@@ -5,9 +5,13 @@
              x:Class="MeetJoe.App.Views.ChatView"
              x:DataType="vm:ChatViewModel"
              Background="{StaticResource Brush.Canvas}">
-  <Grid ColumnDefinitions="300,*,Auto">
+  <Grid ColumnDefinitions="300,*,Auto"
+        c:CompactLayout.DesktopColumns="300,*,Auto"
+        c:CompactLayout.IsCompact="{Binding IsCompact}"
+        ClipToBounds="True">
     <!-- List pane: conversations -->
-    <Border Classes="listpane">
+    <Border Classes="listpane" IsVisible="{Binding ShowListPane}"
+            Grid.ColumnSpan="{Binding ListColumnSpan}">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Height="64" Margin="20,0,12,0">
           <TextBlock Classes="h1" VerticalAlignment="Center" Text="Chat" />
@@ -70,20 +74,26 @@
     </Border>
 
     <!-- Main stage: the open conversation -->
-    <Grid Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding HasSelection}">
+    <Grid Grid.Column="{Binding StageColumn}" Grid.ColumnSpan="{Binding StageColumnSpan}"
+          RowDefinitions="Auto,*" IsVisible="{Binding HasSelection}">
       <Border Classes="stageheader">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
             <Button Classes="ghost square" VerticalAlignment="Center" ToolTip.Tip="Start call"
-                    Command="{Binding StartCallCommand}">
+                    Command="{Binding StartCallCommand}" IsVisible="{Binding HasSelection}">
               <c:Icon Data="{StaticResource Icon.Calls}" Size="19" />
             </Button>
             <Button Classes="ghost square" VerticalAlignment="Center" ToolTip.Tip="People"
-                    Command="{Binding ToggleMembersPanelCommand}">
+                    Command="{Binding ToggleMembersPanelCommand}" IsVisible="{Binding HasSelection}">
               <c:Icon Data="{StaticResource Icon.Workspaces}" Size="19" />
             </Button>
           </StackPanel>
-          <StackPanel VerticalAlignment="Center" Spacing="4">
+          <Button DockPanel.Dock="Left" Classes="ghost square" Margin="0,0,4,0"
+                  IsVisible="{Binding IsCompact}" Command="{Binding ClearSelectionCommand}"
+                  ToolTip.Tip="Back">
+            <c:Icon Data="{StaticResource Icon.Back}" Size="20" />
+          </Button>
+          <StackPanel VerticalAlignment="Center" Spacing="4" IsVisible="{Binding HasSelection}">
             <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsRenamingGroup}">
               <TextBlock Classes="h2" Text="{Binding Selected.Title}" MaxLines="1" TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" />
@@ -116,9 +126,9 @@
       <ContentControl Grid.Row="1" Content="{Binding Thread}" />
     </Grid>
 
-    <!-- Main stage: nothing open -->
+    <!-- Main stage: nothing open (desktop only) -->
     <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
-                IsVisible="{Binding ShowEmptyState}">
+                IsVisible="{Binding ShowEmptyPane}">
       <TextBlock Classes="h1" HorizontalAlignment="Center" Text="Pick up a conversation" />
       <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Choose one from the list, or start a new chat." />
       <Button Classes="primary" HorizontalAlignment="Center" Margin="0,12,0,0" Content="New chat"
@@ -126,8 +136,14 @@
     </StackPanel>
 
     <!-- Main stage: starting a chat -->
-    <ScrollViewer Grid.Column="1" IsVisible="{Binding IsStartingChat}">
-      <StackPanel Width="440" HorizontalAlignment="Center" Margin="0,56,0,32">
+    <ScrollViewer Grid.Column="{Binding StageColumn}" Grid.ColumnSpan="{Binding StageColumnSpan}"
+                  IsVisible="{Binding IsStartingChat}">
+      <StackPanel MaxWidth="440" HorizontalAlignment="Stretch" Margin="20,24,20,32">
+        <DockPanel Margin="0,0,0,12" IsVisible="{Binding IsCompact}">
+          <Button Classes="ghost square" Command="{Binding ClearSelectionCommand}" ToolTip.Tip="Back">
+            <c:Icon Data="{StaticResource Icon.Back}" Size="20" />
+          </Button>
+        </DockPanel>
         <TextBlock Classes="h1" Text="New chat" />
         <TextBlock Classes="muted" Margin="0,6,0,22" TextWrapping="Wrap"
                    Text="Choose one person for a direct chat, or several to start a group." />
@@ -167,7 +183,8 @@
     </ScrollViewer>
 
     <!-- Context panel: who is in this conversation -->
-    <Border Grid.Column="2" Classes="contextpane" IsVisible="{Binding IsMembersPanelOpen}">
+    <Border Grid.Column="2" Classes="contextpane"
+            IsVisible="{Binding ShowMembersPanel}">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Height="64" Margin="20,0,12,0">
           <TextBlock Classes="h2" VerticalAlignment="Center" Text="People" />

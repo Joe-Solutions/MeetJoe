@@ -16,34 +16,37 @@
       </DockPanel>
     </Border>
 
-    <ScrollViewer Grid.Row="1">
-      <StackPanel Margin="24,12,24,32">
-        <TextBlock Classes="error" Margin="0,8,0,0" Text="{Binding ErrorMessage}"
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="14,12,14,32">
+        <TextBlock Classes="error" Margin="0,8,0,0" Text="{Binding ErrorMessage}" TextWrapping="Wrap"
                    IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
         <StackPanel Margin="0,12,0,0" Spacing="4" IsVisible="{Binding IsEmpty}">
           <TextBlock Classes="h2" Text="No files yet" />
-          <TextBlock Classes="muted" Text="Files shared in your chats and channels are collected here." />
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="Files shared in your chats and channels are collected here." />
         </StackPanel>
 
         <ItemsControl ItemsSource="{Binding Files}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:FileViewModel">
               <Border BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1" Padding="0,12">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="14">
-                  <c:Icon Data="{StaticResource Icon.File}" Size="22" VerticalAlignment="Center"
+                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" RowSpacing="8">
+                  <c:Icon Data="{StaticResource Icon.File}" Size="22" VerticalAlignment="Top"
                           TextElement.Foreground="{StaticResource Brush.TextMuted}" />
                   <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" MaxLines="1"
-                               TextTrimming="CharacterEllipsis" />
-                    <TextBlock Classes="muted small" MaxLines="1" TextTrimming="CharacterEllipsis">
+                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" MaxLines="2"
+                               TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted small" TextWrapping="Wrap">
                       <Run Text="{Binding Location}" /><Run Text="  ·  " /><Run Text="{Binding SharedText}" />
                     </TextBlock>
+                    <TextBlock Classes="muted small">
+                      <Run Text="{Binding Status}" /><Run Text="  ·  " /><Run Text="{Binding SizeText}" />
+                    </TextBlock>
                   </StackPanel>
-                  <TextBlock Grid.Column="2" Classes="muted small" VerticalAlignment="Center" Text="{Binding Status}" />
-                  <TextBlock Grid.Column="3" Classes="muted small" VerticalAlignment="Center" Text="{Binding SizeText}" />
-                  <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Button Classes="secondary" Padding="12,6" MinHeight="32" Content="View"
+                  <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal"
+                              Spacing="6">
+                    <Button Classes="secondary touch" Padding="12,8" Content="View"
                             Command="{Binding ViewCommand}" />
                     <Button Classes="ghost square" ToolTip.Tip="Download" Command="{Binding DownloadCommand}">
                       <c:Icon Data="{StaticResource Icon.Download}" Size="17" />

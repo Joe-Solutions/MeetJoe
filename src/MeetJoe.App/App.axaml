@@ -104,5 +104,6 @@
     <DataTemplate DataType="vm:PlaceholderViewModel"><v:PlaceholderView /></DataTemplate>
     <DataTemplate DataType="vm:ActivityViewModel"><v:ActivityView /></DataTemplate>
     <DataTemplate DataType="vm:CallsViewModel"><v:CallsView /></DataTemplate>
+    <DataTemplate DataType="vm:MoreHubViewModel"><v:MoreHubView /></DataTemplate>
   </Application.DataTemplates>
 </Application>

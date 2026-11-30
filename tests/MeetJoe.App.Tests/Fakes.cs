@@ -44,6 +44,12 @@ internal sealed class FakeApi : IMeetJoeApi
         return Task.CompletedTask;
     }
 
+    public Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default) =>
+        Task.CompletedTask;
+
+    public Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default) =>
+        Task.CompletedTask;
+
     public Task<MeDto> GetMeAsync(CancellationToken ct = default) => Task.FromResult(Me);
 
     public Task<MeDto> UpdateProfileAsync(UpdateProfileRequest request, CancellationToken ct = default)

@@ -5,9 +5,13 @@
              x:Class="MeetJoe.App.Views.WorkspaceView"
              x:DataType="vm:WorkspacesViewModel"
              Background="{StaticResource Brush.Canvas}">
-  <Grid ColumnDefinitions="300,*,Auto">
+  <Grid ColumnDefinitions="300,*,Auto"
+        c:CompactLayout.DesktopColumns="300,*,Auto"
+        c:CompactLayout.IsCompact="{Binding IsCompact}"
+        ClipToBounds="True">
     <!-- List pane: workspaces and their channels -->
-    <Border Classes="listpane">
+    <Border Classes="listpane" IsVisible="{Binding ShowListPane}"
+            Grid.ColumnSpan="{Binding ListColumnSpan}">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Height="64" Margin="20,0,12,0">
           <TextBlock Classes="h1" VerticalAlignment="Center" Text="Workspaces" />
@@ -79,12 +83,17 @@
     </Border>
 
     <!-- Main stage: the open channel -->
-    <Grid Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding HasSelection}">
+    <Grid Grid.Column="{Binding StageColumn}" Grid.ColumnSpan="{Binding StageColumnSpan}"
+          RowDefinitions="Auto,*" IsVisible="{Binding HasSelection}">
       <Border Classes="stageheader">
         <DockPanel>
           <Button DockPanel.Dock="Right" Classes="ghost square" VerticalAlignment="Center" ToolTip.Tip="Members"
-                  Command="{Binding ToggleMembersPanelCommand}">
+                  Command="{Binding ToggleMembersPanelCommand}" IsVisible="{Binding !IsCompact}">
             <c:Icon Data="{StaticResource Icon.Workspaces}" Size="19" />
+          </Button>
+          <Button DockPanel.Dock="Left" Classes="ghost square" Margin="0,0,8,0"
+                  IsVisible="{Binding IsCompact}" Command="{Binding ClearSelectionCommand}" ToolTip.Tip="Back">
+            <c:Icon Data="{StaticResource Icon.Back}" Size="20" />
           </Button>
           <StackPanel VerticalAlignment="Center" Spacing="1">
             <StackPanel Orientation="Horizontal" Spacing="7">
@@ -98,19 +107,24 @@
       <ContentControl Grid.Row="1" Content="{Binding Thread}" />
     </Grid>
 
-    <!-- Main stage: nothing open -->
+    <!-- Main stage: nothing open (desktop) -->
     <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
-                IsVisible="{Binding ShowEmptyState}">
+                IsVisible="{Binding ShowEmptyPane}">
       <TextBlock Classes="h1" HorizontalAlignment="Center" Text="Work together in channels" />
-      <TextBlock Classes="muted" HorizontalAlignment="Center"
+      <TextBlock Classes="muted" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="24,0"
                  Text="Open a channel from the list, or create a workspace for a team or project." />
       <Button Classes="primary" HorizontalAlignment="Center" Margin="0,12,0,0" Content="New workspace"
               Command="{Binding BeginCreateWorkspaceCommand}" />
     </StackPanel>
 
     <!-- Main stage: creating a workspace -->
-    <StackPanel Grid.Column="1" Width="440" HorizontalAlignment="Center" Margin="0,56,0,32"
-                IsVisible="{Binding IsCreatingWorkspace}">
+    <ScrollViewer Grid.Column="{Binding StageColumn}" Grid.ColumnSpan="{Binding StageColumnSpan}"
+                  IsVisible="{Binding IsCreatingWorkspace}" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel MaxWidth="440" HorizontalAlignment="Stretch" Margin="20,24,20,32">
+      <Button Classes="ghost square" HorizontalAlignment="Left" Margin="0,0,0,12"
+              IsVisible="{Binding IsCompact}" Command="{Binding ClearSelectionCommand}" ToolTip.Tip="Back">
+        <c:Icon Data="{StaticResource Icon.Back}" Size="20" />
+      </Button>
       <TextBlock Classes="h1" Text="New workspace" />
       <TextBlock Classes="muted" Margin="0,6,0,22" TextWrapping="Wrap"
                  Text="A workspace is a home for a team or project. It starts with a General channel, and you can add people once it exists." />
@@ -124,14 +138,18 @@
       <TextBlock Classes="error" Margin="0,14,0,0" Text="{Binding CreateError}"
                  IsVisible="{Binding CreateError, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,22,0,0">
-        <Button Classes="primary" Content="Create workspace" Command="{Binding CreateWorkspaceCommand}" />
-        <Button Classes="secondary" Content="Cancel" Command="{Binding CancelCreateWorkspaceCommand}" />
+      <StackPanel Spacing="8" Margin="0,22,0,0">
+        <Button Classes="primary touch" HorizontalAlignment="Stretch" Content="Create workspace"
+                Command="{Binding CreateWorkspaceCommand}" />
+        <Button Classes="secondary touch" HorizontalAlignment="Stretch" Content="Cancel"
+                Command="{Binding CancelCreateWorkspaceCommand}" />
       </StackPanel>
     </StackPanel>
+    </ScrollViewer>
 
-    <!-- Context panel: workspace members -->
-    <Border Grid.Column="2" Classes="contextpane" IsVisible="{Binding IsMembersPanelOpen}">
+    <!-- Context panel: workspace members (desktop only — fixed width causes sideways scroll on phone) -->
+    <Border Grid.Column="2" Classes="contextpane"
+            IsVisible="{Binding ShowMembersPanel}">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Height="64" Margin="20,0,12,0">
           <TextBlock Classes="h2" VerticalAlignment="Center" Text="Members" />

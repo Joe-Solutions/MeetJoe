@@ -37,6 +37,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public InMemoryFileStorage Storage { get; } = new();
     public ManualTimeProvider Clock { get; } = new();
+    public CapturingEmailSender Email { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -59,6 +60,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<IFileStorage>(Storage);
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(Email);
         });
     }
 
@@ -311,4 +314,32 @@ public sealed class ManualTimeProvider : TimeProvider
     public override DateTimeOffset GetUtcNow() => _utcNow;
 
     public void Advance(TimeSpan by) => _utcNow += by;
+}
+
+/// <summary>Captures outbound mail so password-reset tests can read the code from the HTML body.</summary>
+public sealed class CapturingEmailSender : IEmailSender
+{
+    private readonly ConcurrentQueue<(string To, string Subject, string Html)> _messages = new();
+
+    public IReadOnlyList<(string To, string Subject, string Html)> Messages => _messages.ToList();
+
+    public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken ct = default)
+    {
+        _messages.Enqueue((toEmail, subject, htmlBody));
+        return Task.CompletedTask;
+    }
+
+    public string? LastCodeFor(string email)
+    {
+        var match = Messages.LastOrDefault(m => m.To.Equals(email, StringComparison.OrdinalIgnoreCase));
+        if (match.Html is null) return null;
+        // The reset mail puts the code in a large monospace paragraph.
+        var marker = "letter-spacing:4px";
+        var idx = match.Html.IndexOf(marker, StringComparison.Ordinal);
+        if (idx < 0) return null;
+        var start = match.Html.IndexOf('>', idx) + 1;
+        var end = match.Html.IndexOf('<', start);
+        if (start <= 0 || end <= start) return null;
+        return match.Html[start..end].Trim();
+    }
 }

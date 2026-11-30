@@ -132,6 +132,67 @@ public class AuthTests(ApiFactory api)
         Assert.False(response.IsSuccessStatusCode);
     }
 
+    [Fact]
+    public async Task Forgot_password_does_not_reveal_whether_the_email_exists()
+    {
+        using var client = api.CreateClient();
+        var known = await api.NewUserAsync("Ana");
+
+        var forKnown = await client.PostAsJsonAsync(
+            "/api/auth/forgot-password", new ForgotPasswordRequest(known.Email));
+        var forUnknown = await client.PostAsJsonAsync(
+            "/api/auth/forgot-password", new ForgotPasswordRequest($"nobody-{Guid.NewGuid():N}@example.com"));
+
+        Assert.Equal(HttpStatusCode.OK, forKnown.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, forUnknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_reset_code_from_email_lets_the_user_choose_a_new_password()
+    {
+        var ana = await api.NewUserAsync("Ana");
+        using var client = api.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(
+            "/api/auth/forgot-password", new ForgotPasswordRequest(ana.Email))).StatusCode);
+
+        var code = api.Email.LastCodeFor(ana.Email);
+        Assert.False(string.IsNullOrWhiteSpace(code));
+
+        const string newPassword = "brand new horse battery";
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(
+            "/api/auth/reset-password",
+            new ResetPasswordRequest(ana.Email, code!, newPassword))).StatusCode);
+
+        Assert.Equal("The email or password is incorrect.", await TokenErrorAsync(client, ana.Email, ApiFactory.Password));
+
+        var tokens = await ApiFactory.RequestTokenAsync(client, new()
+        {
+            ["grant_type"] = "password",
+            ["client_id"] = AuthConstants.DesktopClientId,
+            ["username"] = ana.Email,
+            ["password"] = newPassword,
+            ["scope"] = "offline_access",
+        });
+        Assert.False(string.IsNullOrWhiteSpace(tokens.GetProperty("access_token").GetString()));
+    }
+
+    [Fact]
+    public async Task A_wrong_reset_code_is_refused()
+    {
+        var ana = await api.NewUserAsync("Ana");
+        using var client = api.CreateClient();
+        await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest(ana.Email));
+
+        var detail = await ResponseAssert.ProblemAsync(
+            client.PostAsJsonAsync(
+                "/api/auth/reset-password",
+                new ResetPasswordRequest(ana.Email, "WRONGCOD", "brand new horse battery")),
+            400, "validation");
+
+        Assert.Contains("invalid or has expired", detail);
+    }
+
     private static async Task<string> TokenErrorAsync(HttpClient client, string email, string password)
     {
         var response = await client.PostAsync(AuthConstants.TokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>

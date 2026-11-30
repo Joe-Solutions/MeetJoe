@@ -2,6 +2,7 @@ using Android.App;
 using Android.Content.PM;
 using Avalonia;
 using Avalonia.Android;
+using Avalonia.WebView.Android;
 using MeetJoe.App.Services;
 
 namespace MeetJoe.Android;
@@ -22,8 +23,9 @@ public class MainActivity : AvaloniaMainActivity<global::MeetJoe.App.App>
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         global::MeetJoe.App.App.UpdateServiceFactory = _ => new NullAppUpdateService();
-        global::MeetJoe.App.App.SessionStoreFactory = () => new NullSessionStore();
+        // Private prefs survive APK updates (NullSessionStore forced re-login every launch).
+        global::MeetJoe.App.App.SessionStoreFactory = () => new PrefsSessionStore();
 
-        return base.CustomizeAppBuilder(builder);
+        return base.CustomizeAppBuilder(builder).UseAndroidWebView();
     }
 }

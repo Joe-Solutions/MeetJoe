@@ -4,7 +4,8 @@
              xmlns:c="using:MeetJoe.App.Controls"
              x:Class="MeetJoe.App.Views.MainView"
              x:DataType="vm:MainViewModel">
-  <TransitioningContentControl Content="{Binding Current}">
+  <TransitioningContentControl Content="{Binding Current}"
+                               TopLevel.AutoSafeAreaPadding="True">
     <TransitioningContentControl.PageTransition>
       <c:SlideFadeTransition Offset="0" Duration="0:0:0.22" />
     </TransitioningContentControl.PageTransition>

@@ -51,6 +51,7 @@ public partial class ShellViewModel : ViewModelBase
 
         _activityItem = new RailItemViewModel("Activity", "Icon.Activity", Activity);
         _chatItem = new RailItemViewModel("Chat", "Icon.Chat", Chat);
+        _workspacesItem = new RailItemViewModel("Workspaces", "Icon.Workspaces", Workspaces);
         _calendarItem = new RailItemViewModel("Calendar", "Icon.Calendar", Calendar);
         _callsItem = new RailItemViewModel("Calls", "Icon.Calls", Calls);
         _filesItem = new RailItemViewModel("Files", "Icon.Files", Files);
@@ -59,7 +60,7 @@ public partial class ShellViewModel : ViewModelBase
         [
             _activityItem,
             _chatItem,
-            new RailItemViewModel("Workspaces", "Icon.Workspaces", Workspaces),
+            _workspacesItem,
             _calendarItem,
             _callsItem,
             _filesItem,
@@ -67,9 +68,24 @@ public partial class ShellViewModel : ViewModelBase
         ];
         SettingsItem = new RailItemViewModel("Settings", "Icon.Settings", Settings);
 
+        More = new MoreHubViewModel(
+            [_workspacesItem, _filesItem, _musicItem, SettingsItem],
+            Navigate);
+        _moreItem = new RailItemViewModel("More", "Icon.More", More);
+        MobileTabItems =
+        [
+            _activityItem,
+            _chatItem,
+            _calendarItem,
+            _callsItem,
+            _moreItem,
+        ];
+
         _current = Chat;
         _chatItem.IsSelected = true;
         _isConnected = true;
+        IsCompact = AppLayout.IsMobileHost;
+        ApplyCompactToSections();
 
         Activity.UnreadChanged += () => _activityItem.Badge = Activity.UnreadCount;
         Activity.IncomingMeetingInvite += OnIncomingMeetingInvite;
@@ -137,13 +153,17 @@ public partial class ShellViewModel : ViewModelBase
 
     private readonly RailItemViewModel _activityItem;
     private readonly RailItemViewModel _chatItem;
+    private readonly RailItemViewModel _workspacesItem;
     private readonly RailItemViewModel _calendarItem;
     private readonly RailItemViewModel _callsItem;
     private readonly RailItemViewModel _filesItem;
     private readonly RailItemViewModel _musicItem;
+    private readonly RailItemViewModel _moreItem;
 
     public IReadOnlyList<RailItemViewModel> RailItems { get; }
+    public IReadOnlyList<RailItemViewModel> MobileTabItems { get; }
     public RailItemViewModel SettingsItem { get; }
+    public MoreHubViewModel More { get; }
 
     public ActivityViewModel Activity { get; }
     public ChatViewModel Chat { get; }
@@ -153,6 +173,9 @@ public partial class ShellViewModel : ViewModelBase
     public FilesViewModel Files { get; }
     public MusicViewModel Music { get; }
     public SettingsViewModel Settings { get; }
+
+    /// <summary>Phone / narrow layout: bottom tabs + stacked master-detail.</summary>
+    [ObservableProperty] private bool _isCompact;
 
     public PersonViewModel Me => _context.People.Me;
     public string OrganizationName => _context.Organization.Name;
@@ -246,6 +269,12 @@ public partial class ShellViewModel : ViewModelBase
 
         foreach (var other in RailItems) other.IsSelected = ReferenceEquals(other, item);
         SettingsItem.IsSelected = ReferenceEquals(SettingsItem, item);
+        _moreItem.IsSelected = ReferenceEquals(item, _moreItem)
+            || More.Items.Any(i => ReferenceEquals(i, item));
+        // Primary mobile tabs stay highlighted for overflow destinations under More.
+        if (IsCompact && More.Items.Any(i => ReferenceEquals(i, item)))
+            _moreItem.IsSelected = true;
+
         Current = item.Section;
 
         if (ReferenceEquals(item, _activityItem)) _ = Activity.LoadAsync();
@@ -256,6 +285,25 @@ public partial class ShellViewModel : ViewModelBase
         }
         if (ReferenceEquals(item, _filesItem)) _ = Files.LoadAsync();
         if (ReferenceEquals(item, _musicItem)) _ = Music.LoadAsync();
+    }
+
+    partial void OnIsCompactChanged(bool value) => ApplyCompactToSections();
+
+    /// <summary>Called from ShellView when the content width crosses the compact breakpoint.</summary>
+    public void SetCompactFromWidth(double width)
+    {
+        var compact = AppLayout.IsMobileHost || width < AppLayout.CompactWidth;
+        if (compact != IsCompact) IsCompact = compact;
+    }
+
+    private void ApplyCompactToSections()
+    {
+        Chat.IsCompact = IsCompact;
+        Activity.IsCompact = IsCompact;
+        Workspaces.IsCompact = IsCompact;
+        Calendar.IsCompact = IsCompact;
+        Music.IsCompact = IsCompact;
+        Settings.IsCompact = IsCompact;
     }
 
     public void OpenCalls() => Navigate(_callsItem);

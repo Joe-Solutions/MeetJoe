@@ -7,31 +7,218 @@
              Background="{StaticResource Brush.Canvas}">
   <Panel>
     <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsInMeeting}">
-      <Border Classes="stageheader">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Classes="h1" VerticalAlignment="Center" Text="Calendar" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Button Classes="ghost square" Command="{Binding PreviousDayCommand}" ToolTip.Tip="Previous day">
+      <Border Classes="stageheader" Padding="12,0">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock Classes="h1" VerticalAlignment="Center" Text="Calendar"
+                     TextTrimming="CharacterEllipsis" MaxLines="1" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+                      HorizontalAlignment="Right">
+            <Button Classes="ghost square" Width="36" Height="36" Command="{Binding PreviousDayCommand}"
+                    ToolTip.Tip="Previous day">
               <TextBlock Text="‹" FontSize="18" />
             </Button>
-            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding SelectedDayLabel}" MinWidth="160" />
-            <Button Classes="ghost square" Command="{Binding NextDayCommand}" ToolTip.Tip="Next day">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding SelectedDayLabel}"
+                       TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="120" FontSize="12" />
+            <Button Classes="ghost square" Width="36" Height="36" Command="{Binding NextDayCommand}"
+                    ToolTip.Tip="Next day">
               <TextBlock Text="›" FontSize="18" />
             </Button>
           </StackPanel>
         </Grid>
       </Border>
 
-      <Grid Grid.Row="1" ColumnDefinitions="*,420" Margin="24,24,24,0">
-        <ScrollViewer>
-          <StackPanel MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,24,32" Spacing="0">
+      <!-- Desktop: form | side calendar. Compact: one vertical scroll (calendar first). -->
+      <DockPanel Grid.Row="1" Margin="12,8,12,0" LastChildFill="True">
+        <!-- Desktop side calendar (hidden on phone — compact copy is above the forms). -->
+        <Border DockPanel.Dock="Right" Width="360" Classes="schedule-calendar" VerticalAlignment="Stretch"
+                Margin="16,0,0,24" IsVisible="{Binding !IsCompact}"
+                Background="{StaticResource Brush.Panel}" BorderBrush="{StaticResource Brush.Border}"
+                BorderThickness="1" CornerRadius="12" Padding="18,20">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="h2" FontSize="20" Text="Pick a date" />
+              <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap"
+                         Text="Days with scheduled meetings are highlighted. Today also lists live Meet now rooms. Select a day to see its meetings below." />
+
+              <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,6,0,4">
+                <TextBlock Classes="h2" FontSize="18" VerticalAlignment="Center" Text="{Binding MonthLabel}" />
+                <Button Grid.Column="1" Classes="ghost square" Command="{Binding PreviousMonthCommand}"
+                        ToolTip.Tip="Previous month" Width="36" Height="36">
+                  <TextBlock Text="‹" FontSize="22" />
+                </Button>
+                <Button Grid.Column="2" Classes="ghost square" Command="{Binding NextMonthCommand}"
+                        ToolTip.Tip="Next month" Width="36" Height="36">
+                  <TextBlock Text="›" FontSize="22" />
+                </Button>
+              </Grid>
+
+              <UniformGrid Columns="7" Margin="0,4,0,2">
+                <TextBlock Classes="muted calendar-dow" Text="Su" />
+                <TextBlock Classes="muted calendar-dow" Text="Mo" />
+                <TextBlock Classes="muted calendar-dow" Text="Tu" />
+                <TextBlock Classes="muted calendar-dow" Text="We" />
+                <TextBlock Classes="muted calendar-dow" Text="Th" />
+                <TextBlock Classes="muted calendar-dow" Text="Fr" />
+                <TextBlock Classes="muted calendar-dow" Text="Sa" />
+              </UniformGrid>
+
+              <ItemsControl ItemsSource="{Binding MonthDays}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="7" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CalendarDayCellViewModel">
+                    <Button Classes="calendar-day"
+                            Classes.othermonth="{Binding IsOtherMonth}"
+                            Classes.hasmeetings="{Binding HasMeetings}"
+                            Classes.selected="{Binding IsSelected}"
+                            Classes.today="{Binding IsToday}"
+                            Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).SelectDayCommand}"
+                            CommandParameter="{Binding}"
+                            ToolTip.Tip="{Binding Date}">
+                      <StackPanel Spacing="3" HorizontalAlignment="Center" MinHeight="40">
+                        <TextBlock Classes="calendar-day-num" Text="{Binding DayNumber}"
+                                   HorizontalAlignment="Center" />
+                        <Ellipse Classes="calendar-day-dot" Width="6" Height="6"
+                                 IsVisible="{Binding HasMeetings}"
+                                 HorizontalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Border Classes="separator" Margin="0,8,0,4" />
+
+              <TextBlock Classes="h2" FontSize="14" Text="{Binding SelectedDayMeetingsHeading}" />
+              <TextBlock Classes="muted small" Text="No scheduled meetings on this day."
+                         IsVisible="{Binding !HasSelectedDayMeetings}" />
+
+              <ItemsControl ItemsSource="{Binding SelectedDayMeetings}" Margin="0,2,0,0"
+                            IsVisible="{Binding HasSelectedDayMeetings}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MeetingViewModel">
+                    <Border Classes="calendar-day-meeting" Padding="0,10"
+                            BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14"
+                                   MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted small" Text="{Binding WhenText}" />
+                        <TextBlock Classes="muted small" Text="{Binding RecurrenceText}"
+                                   IsVisible="{Binding HasRecurrence}" />
+                        <TextBlock Classes="muted small" Text="{Binding Description}"
+                                   TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock Classes="muted small" Text="{Binding Summary}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                          <Button Classes="ghost" Content="Accept"
+                                  IsVisible="{Binding MyInviteStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).RespondAcceptCommand}"
+                                  CommandParameter="{Binding}" />
+                          <Button Classes="ghost" Content="Decline"
+                                  IsVisible="{Binding MyInviteStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).RespondDeclineCommand}"
+                                  CommandParameter="{Binding}" />
+                          <Button Classes="secondary" Content="Join"
+                                  IsVisible="{Binding CanJoin}"
+                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
+                                  CommandParameter="{Binding}" />
+                          <TextBlock Classes="muted small" Text="Meeting Ended" VerticalAlignment="Center"
+                                     IsVisible="{Binding HasEnded}" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel HorizontalAlignment="Stretch" Margin="0,0,0,28" Spacing="0">
+            <!-- Month picker first on phone so it isn't clipped beside a 420px column -->
+            <Border Classes="schedule-calendar" Margin="0,0,0,20"
+                    Background="{StaticResource Brush.Panel}" BorderBrush="{StaticResource Brush.Border}"
+                    BorderThickness="1" CornerRadius="12" Padding="14,16"
+                    IsVisible="{Binding IsCompact}">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="h2" FontSize="18" Text="Pick a date" />
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <TextBlock Classes="h2" FontSize="16" VerticalAlignment="Center" Text="{Binding MonthLabel}" />
+                  <Button Grid.Column="1" Classes="ghost square" Command="{Binding PreviousMonthCommand}" Width="36" Height="36">
+                    <TextBlock Text="‹" FontSize="22" />
+                  </Button>
+                  <Button Grid.Column="2" Classes="ghost square" Command="{Binding NextMonthCommand}" Width="36" Height="36">
+                    <TextBlock Text="›" FontSize="22" />
+                  </Button>
+                </Grid>
+                <UniformGrid Columns="7">
+                  <TextBlock Classes="muted calendar-dow" Text="Su" />
+                  <TextBlock Classes="muted calendar-dow" Text="Mo" />
+                  <TextBlock Classes="muted calendar-dow" Text="Tu" />
+                  <TextBlock Classes="muted calendar-dow" Text="We" />
+                  <TextBlock Classes="muted calendar-dow" Text="Th" />
+                  <TextBlock Classes="muted calendar-dow" Text="Fr" />
+                  <TextBlock Classes="muted calendar-dow" Text="Sa" />
+                </UniformGrid>
+                <ItemsControl ItemsSource="{Binding MonthDays}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="7" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CalendarDayCellViewModel">
+                      <Button Classes="calendar-day"
+                              Classes.othermonth="{Binding IsOtherMonth}"
+                              Classes.hasmeetings="{Binding HasMeetings}"
+                              Classes.selected="{Binding IsSelected}"
+                              Classes.today="{Binding IsToday}"
+                              Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).SelectDayCommand}"
+                              CommandParameter="{Binding}">
+                        <StackPanel Spacing="2" HorizontalAlignment="Center" MinHeight="36">
+                          <TextBlock Classes="calendar-day-num" Text="{Binding DayNumber}" HorizontalAlignment="Center" />
+                          <Ellipse Classes="calendar-day-dot" Width="5" Height="5"
+                                   IsVisible="{Binding HasMeetings}" HorizontalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="h2" FontSize="14" Text="{Binding SelectedDayMeetingsHeading}" />
+                <TextBlock Classes="muted small" Text="No scheduled meetings on this day."
+                           IsVisible="{Binding !HasSelectedDayMeetings}" />
+                <ItemsControl ItemsSource="{Binding SelectedDayMeetings}" IsVisible="{Binding HasSelectedDayMeetings}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MeetingViewModel">
+                      <Border Padding="0,10" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1">
+                        <StackPanel Spacing="3">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Classes="muted small" Text="{Binding WhenText}" />
+                          <Button Classes="secondary" Content="Join" HorizontalAlignment="Left"
+                                  IsVisible="{Binding CanJoin}"
+                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
+                                  CommandParameter="{Binding}" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
             <TextBlock Classes="h2" Text="Meet now" />
             <TextBlock Classes="muted" Margin="0,4,0,14" TextWrapping="Wrap"
                        Text="Start a meeting right away. Anyone in your organization can join it from here." />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" HorizontalAlignment="Stretch">
-              <TextBox Text="{Binding NewMeetingTitle}" Watermark="Meeting title (optional)" />
-              <Button Grid.Column="1" Classes="primary" Command="{Binding MeetNowCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
+            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="8" RowSpacing="8">
+              <TextBox Grid.ColumnSpan="2" Classes="touch" Text="{Binding NewMeetingTitle}"
+                       Watermark="Meeting title (optional)" />
+              <Button Grid.Row="1" Grid.ColumnSpan="2" Classes="primary" HorizontalAlignment="Stretch"
+                      Command="{Binding MeetNowCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                   <c:Icon Data="{StaticResource Icon.Video}" Size="17" VerticalAlignment="Center" />
                   <TextBlock Text="Meet now" VerticalAlignment="Center" />
                 </StackPanel>
@@ -193,114 +380,7 @@
             </ItemsControl>
           </StackPanel>
         </ScrollViewer>
-
-        <!-- Schedule date picker + meetings on selected day -->
-        <Border Grid.Column="1" Classes="schedule-calendar" VerticalAlignment="Stretch" Margin="0,0,0,24"
-                Background="{StaticResource Brush.Panel}" BorderBrush="{StaticResource Brush.Border}"
-                BorderThickness="1" CornerRadius="12" Padding="18,20">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="12">
-              <TextBlock Classes="h2" FontSize="20" Text="Pick a date" />
-              <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap"
-                         Text="Days with scheduled meetings are highlighted. Today also lists live Meet now rooms. Select a day to see its meetings below." />
-
-              <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,6,0,4">
-                <TextBlock Classes="h2" FontSize="18" VerticalAlignment="Center" Text="{Binding MonthLabel}" />
-                <Button Grid.Column="1" Classes="ghost square" Command="{Binding PreviousMonthCommand}"
-                        ToolTip.Tip="Previous month" Width="36" Height="36">
-                  <TextBlock Text="‹" FontSize="22" />
-                </Button>
-                <Button Grid.Column="2" Classes="ghost square" Command="{Binding NextMonthCommand}"
-                        ToolTip.Tip="Next month" Width="36" Height="36">
-                  <TextBlock Text="›" FontSize="22" />
-                </Button>
-              </Grid>
-
-              <UniformGrid Columns="7" Margin="0,4,0,2">
-                <TextBlock Classes="muted calendar-dow" Text="Su" />
-                <TextBlock Classes="muted calendar-dow" Text="Mo" />
-                <TextBlock Classes="muted calendar-dow" Text="Tu" />
-                <TextBlock Classes="muted calendar-dow" Text="We" />
-                <TextBlock Classes="muted calendar-dow" Text="Th" />
-                <TextBlock Classes="muted calendar-dow" Text="Fr" />
-                <TextBlock Classes="muted calendar-dow" Text="Sa" />
-              </UniformGrid>
-
-              <ItemsControl ItemsSource="{Binding MonthDays}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <UniformGrid Columns="7" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:CalendarDayCellViewModel">
-                    <Button Classes="calendar-day"
-                            Classes.othermonth="{Binding IsOtherMonth}"
-                            Classes.hasmeetings="{Binding HasMeetings}"
-                            Classes.selected="{Binding IsSelected}"
-                            Classes.today="{Binding IsToday}"
-                            Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).SelectDayCommand}"
-                            CommandParameter="{Binding}"
-                            ToolTip.Tip="{Binding Date}">
-                      <StackPanel Spacing="3" HorizontalAlignment="Center" MinHeight="40">
-                        <TextBlock Classes="calendar-day-num" Text="{Binding DayNumber}"
-                                   HorizontalAlignment="Center" />
-                        <Ellipse Classes="calendar-day-dot" Width="6" Height="6"
-                                 IsVisible="{Binding HasMeetings}"
-                                 HorizontalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-
-              <Border Classes="separator" Margin="0,8,0,4" />
-
-              <TextBlock Classes="h2" FontSize="14" Text="{Binding SelectedDayMeetingsHeading}" />
-              <TextBlock Classes="muted small" Text="No scheduled meetings on this day."
-                         IsVisible="{Binding !HasSelectedDayMeetings}" />
-
-              <ItemsControl ItemsSource="{Binding SelectedDayMeetings}" Margin="0,2,0,0"
-                            IsVisible="{Binding HasSelectedDayMeetings}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:MeetingViewModel">
-                    <Border Classes="calendar-day-meeting" Padding="0,10"
-                            BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1">
-                      <StackPanel Spacing="3">
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14"
-                                   MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
-                        <TextBlock Classes="muted small" Text="{Binding WhenText}" />
-                        <TextBlock Classes="muted small" Text="{Binding RecurrenceText}"
-                                   IsVisible="{Binding HasRecurrence}" />
-                        <TextBlock Classes="muted small" Text="{Binding Description}"
-                                   TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
-                                   IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                        <TextBlock Classes="muted small" Text="{Binding Summary}" />
-                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
-                          <Button Classes="ghost" Content="Accept"
-                                  IsVisible="{Binding MyInviteStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).RespondAcceptCommand}"
-                                  CommandParameter="{Binding}" />
-                          <Button Classes="ghost" Content="Decline"
-                                  IsVisible="{Binding MyInviteStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).RespondDeclineCommand}"
-                                  CommandParameter="{Binding}" />
-                          <Button Classes="secondary" Content="Join"
-                                  IsVisible="{Binding CanJoin}"
-                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
-                                  CommandParameter="{Binding}" />
-                          <TextBlock Classes="muted small" Text="Meeting Ended" VerticalAlignment="Center"
-                                     IsVisible="{Binding HasEnded}" />
-                        </StackPanel>
-                      </StackPanel>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </ScrollViewer>
-        </Border>
-      </Grid>
+      </DockPanel>
     </Grid>
 
     <!-- Meeting stage (and its WebView) is created only while in a meeting — see code-behind. -->

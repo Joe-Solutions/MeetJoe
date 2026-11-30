@@ -19,5 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Android" />
+    <PackageReference Include="WebView.Avalonia.Android" />
   </ItemGroup>
 </Project>
