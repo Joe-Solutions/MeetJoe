@@ -7,33 +7,60 @@
   <Panel>
     <v:BrandBackdrop />
 
-    <StackPanel Width="340" HorizontalAlignment="Center" VerticalAlignment="Center">
-      <TextBlock HorizontalAlignment="Center" FontSize="56" FontWeight="ExtraBold" LetterSpacing="-1.5">
-        <Run Text="Meet" /><Run Text="Joe" Foreground="{StaticResource Brush.Accent}" />
-      </TextBlock>
-      <TextBlock Classes="muted" HorizontalAlignment="Center" FontSize="15" Margin="0,6,0,36"
-                 Text="Chat, channels and meetings for your team." />
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel MaxWidth="400" Margin="24,48,24,96"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Center">
+        <TextBlock HorizontalAlignment="Center" FontSize="44" FontWeight="ExtraBold" LetterSpacing="-1.5"
+                   TextWrapping="Wrap" TextAlignment="Center">
+          <Run Text="Meet" /><Run Text="Joe" Foreground="{StaticResource Brush.Accent}" />
+        </TextBlock>
+        <TextBlock Classes="muted" HorizontalAlignment="Center" FontSize="15" Margin="0,6,0,28"
+                   TextWrapping="Wrap" TextAlignment="Center"
+                   Text="Chat, channels and meetings for your team." />
 
-      <StackPanel Spacing="10">
-        <TextBox Text="{Binding DisplayName}" Watermark="Your name" IsVisible="{Binding IsRegistering}" />
-        <TextBox Text="{Binding Email}" Watermark="Email" />
-        <TextBox Text="{Binding Password}" Watermark="Password" PasswordChar="•" />
-        <TextBlock Classes="muted small" IsVisible="{Binding IsRegistering}"
-                   Text="Use at least 10 characters." />
-        <TextBlock Classes="error" Text="{Binding ErrorMessage}"
-                   IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <Button Classes="primary" HorizontalAlignment="Stretch" Margin="0,6,0,0" IsDefault="True"
-                Content="{Binding SubmitText}" Command="{Binding SubmitCommand}" />
+        <StackPanel Spacing="12">
+          <TextBox Classes="touch" Text="{Binding DisplayName}" Watermark="Your name"
+                   IsVisible="{Binding ShowRegisterFields}" />
+          <TextBox Classes="touch" Text="{Binding Email}" Watermark="Email" />
+          <TextBox Classes="touch" Text="{Binding Password}" Watermark="Password" PasswordChar="•"
+                   IsVisible="{Binding ShowPasswordFields}" />
+          <TextBlock Classes="muted small" IsVisible="{Binding ShowRegisterFields}"
+                     Text="Use at least 10 characters." />
+
+          <TextBox Classes="touch" Text="{Binding ResetCode}" Watermark="Reset code from email"
+                   IsVisible="{Binding ShowResetFields}" />
+          <TextBox Classes="touch" Text="{Binding NewPassword}" Watermark="New password" PasswordChar="•"
+                   IsVisible="{Binding ShowResetFields}" />
+          <TextBox Classes="touch" Text="{Binding ConfirmPassword}" Watermark="Confirm new password" PasswordChar="•"
+                   IsVisible="{Binding ShowResetFields}" />
+          <TextBlock Classes="muted small" IsVisible="{Binding ShowResetFields}"
+                     Text="Use at least 10 characters." />
+
+          <TextBlock Classes="muted small" Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                     IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Classes="error" Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <Button Classes="primary touch" HorizontalAlignment="Stretch" Margin="0,6,0,0"
+                  IsDefault="True" Content="{Binding SubmitText}" Command="{Binding SubmitCommand}"
+                  IsEnabled="{Binding !IsBusy}" />
+          <Button Classes="link" HorizontalAlignment="Left" Content="Forgot password?"
+                  Command="{Binding ShowForgotPasswordCommand}"
+                  IsVisible="{Binding ShowForgotLink}" />
+          <Button Classes="link" HorizontalAlignment="Left" Content="Back to sign in"
+                  Command="{Binding BackToSignInCommand}"
+                  IsVisible="{Binding !ShowModeToggle}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2" Margin="0,18,0,0"
+                    IsVisible="{Binding ShowModeToggle}">
+          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding TogglePrompt}" />
+          <Button Classes="link" Content="{Binding ToggleText}" Command="{Binding ToggleModeCommand}" />
+        </StackPanel>
+
+        <TextBlock Classes="muted small" HorizontalAlignment="Center" Margin="0,28,0,0"
+                   Text="{Binding VersionText}" />
       </StackPanel>
-
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2" Margin="0,18,0,0">
-        <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding TogglePrompt}" />
-        <Button Classes="link" Content="{Binding ToggleText}" Command="{Binding ToggleModeCommand}" />
-      </StackPanel>
-
-      <TextBlock Classes="muted small" HorizontalAlignment="Center" Margin="0,28,0,0"
-                 Text="{Binding VersionText}" />
-    </StackPanel>
+    </ScrollViewer>
 
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                 Spacing="10" Margin="0,0,0,28" Opacity="0.92">

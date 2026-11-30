@@ -110,4 +110,7 @@ public sealed class PublicUrlsOptions
 
     public string DesktopDeepLink(string token) =>
         $"{DesktopScheme}://join?token={Uri.EscapeDataString(token)}";
+
+    public string ResetPasswordDeepLink(string email, string code) =>
+        $"{DesktopScheme}://reset-password?email={Uri.EscapeDataString(email)}&code={Uri.EscapeDataString(code)}";
 }

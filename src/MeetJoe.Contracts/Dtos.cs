@@ -42,6 +42,12 @@ public enum RecordingStatus { Unavailable, Starting, Recording, Ready, Failed }
 
 public record RegisterRequest(string Email, string Password, string DisplayName);
 
+/// <summary>Request a password-reset email. Always succeeds from the client's perspective.</summary>
+public record ForgotPasswordRequest(string Email);
+
+/// <summary>Complete a password reset with the code from email.</summary>
+public record ResetPasswordRequest(string Email, string Code, string NewPassword);
+
 public record UserSummaryDto(Guid Id, string DisplayName, string? AvatarUrl = null);
 
 public record MeDto(

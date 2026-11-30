@@ -7,31 +7,109 @@ namespace MeetJoe.App.ViewModels;
 
 public partial class LoginViewModel(IAuthService auth, IMeetJoeApi api, Func<Task> onSignedIn) : ViewModelBase
 {
+    public enum Mode
+    {
+        SignIn,
+        Register,
+        ForgotPassword,
+        ResetPassword,
+    }
+
     [ObservableProperty] private string _email = string.Empty;
     [ObservableProperty] private string _password = string.Empty;
     [ObservableProperty] private string _displayName = string.Empty;
+    [ObservableProperty] private string _resetCode = string.Empty;
+    [ObservableProperty] private string _newPassword = string.Empty;
+    [ObservableProperty] private string _confirmPassword = string.Empty;
     [ObservableProperty] private string? _errorMessage;
+    [ObservableProperty] private string? _statusMessage;
     [ObservableProperty] private bool _isBusy;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SubmitText), nameof(ToggleText), nameof(TogglePrompt))]
-    private bool _isRegistering;
+    [NotifyPropertyChangedFor(
+        nameof(SubmitText),
+        nameof(ToggleText),
+        nameof(TogglePrompt),
+        nameof(ShowPasswordFields),
+        nameof(ShowRegisterFields),
+        nameof(ShowResetFields),
+        nameof(ShowForgotLink),
+        nameof(ShowModeToggle),
+        nameof(IsRegistering))]
+    private Mode _currentMode = Mode.SignIn;
 
-    public string SubmitText => IsRegistering ? "Create account" : "Sign in";
-    public string TogglePrompt => IsRegistering ? "Already have an account?" : "New to MeetJoe?";
-    public string ToggleText => IsRegistering ? "Sign in" : "Create an account";
+    public bool IsRegistering => CurrentMode == Mode.Register;
+    public bool ShowPasswordFields => CurrentMode is Mode.SignIn or Mode.Register;
+    public bool ShowRegisterFields => CurrentMode == Mode.Register;
+    public bool ShowResetFields => CurrentMode == Mode.ResetPassword;
+    public bool ShowForgotLink => CurrentMode == Mode.SignIn;
+    public bool ShowModeToggle => CurrentMode is Mode.SignIn or Mode.Register;
+
+    public string SubmitText => CurrentMode switch
+    {
+        Mode.Register => "Create account",
+        Mode.ForgotPassword => "Send reset code",
+        Mode.ResetPassword => "Set new password",
+        _ => "Sign in",
+    };
+
+    public string TogglePrompt => CurrentMode == Mode.Register ? "Already have an account?" : "New to MeetJoe?";
+    public string ToggleText => CurrentMode == Mode.Register ? "Sign in" : "Create an account";
 
     public string VersionText { get; } = $"Version {AppVersion.Current}";
+
+    public void BeginResetPassword(string? email = null, string? code = null)
+    {
+        CurrentMode = Mode.ResetPassword;
+        if (!string.IsNullOrWhiteSpace(email)) Email = email.Trim();
+        if (!string.IsNullOrWhiteSpace(code)) ResetCode = code.Trim();
+        ErrorMessage = null;
+        StatusMessage = "Enter the code from your email and choose a new password.";
+    }
 
     [RelayCommand]
     private void ToggleMode()
     {
-        IsRegistering = !IsRegistering;
-        ErrorMessage = null;
+        CurrentMode = CurrentMode == Mode.Register ? Mode.SignIn : Mode.Register;
+        ClearMessages();
+    }
+
+    [RelayCommand]
+    private void ShowForgotPassword()
+    {
+        CurrentMode = Mode.ForgotPassword;
+        ClearMessages();
+        StatusMessage = "We'll email a reset code if that address has a MeetJoe account.";
+    }
+
+    [RelayCommand]
+    private void BackToSignIn()
+    {
+        CurrentMode = Mode.SignIn;
+        ClearMessages();
+        ResetCode = string.Empty;
+        NewPassword = string.Empty;
+        ConfirmPassword = string.Empty;
     }
 
     [RelayCommand]
     private async Task SubmitAsync()
+    {
+        switch (CurrentMode)
+        {
+            case Mode.ForgotPassword:
+                await SendForgotAsync();
+                break;
+            case Mode.ResetPassword:
+                await CompleteResetAsync();
+                break;
+            default:
+                await SignInOrRegisterAsync();
+                break;
+        }
+    }
+
+    private async Task SignInOrRegisterAsync()
     {
         if (string.IsNullOrWhiteSpace(Email) || string.IsNullOrEmpty(Password))
         {
@@ -39,18 +117,19 @@ public partial class LoginViewModel(IAuthService auth, IMeetJoeApi api, Func<Tas
             return;
         }
 
-        if (IsRegistering && string.IsNullOrWhiteSpace(DisplayName))
+        if (CurrentMode == Mode.Register && string.IsNullOrWhiteSpace(DisplayName))
         {
             ErrorMessage = "Enter the name your colleagues will see.";
             return;
         }
 
         IsBusy = true;
-        ErrorMessage = null;
+        ClearMessages();
         try
         {
             var email = Email.Trim();
-            if (IsRegistering) await api.RegisterAsync(new RegisterRequest(email, Password, DisplayName.Trim()));
+            if (CurrentMode == Mode.Register)
+                await api.RegisterAsync(new RegisterRequest(email, Password, DisplayName.Trim()));
             await auth.SignInAsync(email, Password);
             Password = string.Empty;
             await onSignedIn();
@@ -63,6 +142,80 @@ public partial class LoginViewModel(IAuthService auth, IMeetJoeApi api, Func<Tas
         {
             IsBusy = false;
         }
+    }
+
+    private async Task SendForgotAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            ErrorMessage = "Enter the email for your MeetJoe account.";
+            return;
+        }
+
+        IsBusy = true;
+        ClearMessages();
+        try
+        {
+            await api.ForgotPasswordAsync(new ForgotPasswordRequest(Email.Trim()));
+            CurrentMode = Mode.ResetPassword;
+            StatusMessage = "If that email is registered, we sent a reset code. Enter it below with a new password.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = Describe.Error(ex);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task CompleteResetAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Email) || string.IsNullOrWhiteSpace(ResetCode))
+        {
+            ErrorMessage = "Enter your email and the reset code from your email.";
+            return;
+        }
+
+        if (string.IsNullOrEmpty(NewPassword) || NewPassword.Length < 10)
+        {
+            ErrorMessage = "Choose a new password with at least 10 characters.";
+            return;
+        }
+
+        if (!string.Equals(NewPassword, ConfirmPassword, StringComparison.Ordinal))
+        {
+            ErrorMessage = "New password and confirmation do not match.";
+            return;
+        }
+
+        IsBusy = true;
+        ClearMessages();
+        try
+        {
+            await api.ResetPasswordAsync(new ResetPasswordRequest(Email.Trim(), ResetCode.Trim(), NewPassword));
+            Password = NewPassword;
+            NewPassword = string.Empty;
+            ConfirmPassword = string.Empty;
+            ResetCode = string.Empty;
+            CurrentMode = Mode.SignIn;
+            StatusMessage = "Password updated. Sign in with your new password.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = Describe.Error(ex);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void ClearMessages()
+    {
+        ErrorMessage = null;
+        StatusMessage = null;
     }
 }
 
@@ -244,9 +397,35 @@ public partial class MainViewModel : ViewModelBase
             if (!File.Exists(App.DeepLinkDropPath)) return;
             var text = File.ReadAllText(App.DeepLinkDropPath).Trim();
             File.Delete(App.DeepLinkDropPath);
-            if (string.IsNullOrWhiteSpace(text) || _shell is not { } shell) return;
+            if (string.IsNullOrWhiteSpace(text)) return;
 
             if (Uri.TryCreate(text, UriKind.Absolute, out var uri)
+                && uri.Scheme.Equals("meetjoe", StringComparison.OrdinalIgnoreCase)
+                && (uri.Host.Equals("reset-password", StringComparison.OrdinalIgnoreCase)
+                    || uri.AbsolutePath.Contains("reset-password", StringComparison.OrdinalIgnoreCase)))
+            {
+                string? email = null;
+                string? code = null;
+                foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var pair = part.Split('=', 2);
+                    if (pair.Length != 2) continue;
+                    if (pair[0].Equals("email", StringComparison.OrdinalIgnoreCase))
+                        email = Uri.UnescapeDataString(pair[1]);
+                    else if (pair[0].Equals("code", StringComparison.OrdinalIgnoreCase))
+                        code = Uri.UnescapeDataString(pair[1]);
+                }
+
+                if (Current is LoginViewModel login)
+                    login.BeginResetPassword(email, code);
+                else
+                    App.PendingPasswordReset = (email, code);
+                return;
+            }
+
+            if (_shell is not { } shell) return;
+
+            if (Uri.TryCreate(text, UriKind.Absolute, out uri)
                 && uri.Scheme.Equals("meetjoe", StringComparison.OrdinalIgnoreCase))
             {
                 // join?token=
@@ -353,5 +532,15 @@ public partial class MainViewModel : ViewModelBase
         catch { /* best-effort */ }
     }
 
-    private LoginViewModel NewLogin() => new(_auth, _api, EnterAsync);
+    private LoginViewModel NewLogin()
+    {
+        var login = new LoginViewModel(_auth, _api, EnterAsync);
+        if (App.PendingPasswordReset is { } reset)
+        {
+            App.PendingPasswordReset = null;
+            login.BeginResetPassword(reset.Email, reset.Code);
+        }
+
+        return login;
+    }
 }

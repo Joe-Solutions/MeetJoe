@@ -33,6 +33,14 @@ public partial class MusicViewModel : ViewModelBase
 
     public bool HasRecent => RecentUrls.Count > 0;
 
+    /// <summary>Phone layout: player stacked above Recent (no side rail).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CompactSpan), nameof(PlayerColumn))]
+    private bool _isCompact;
+
+    public int CompactSpan => IsCompact ? 2 : 1;
+    public int PlayerColumn => IsCompact ? 0 : 1;
+
     [ObservableProperty] private string _urlInput = string.Empty;
     [ObservableProperty] private string? _errorMessage;
     [ObservableProperty] private string? _statusMessage;
@@ -154,6 +162,7 @@ public partial class MusicViewModel : ViewModelBase
 
     private void NavigateTo(Uri url, string title)
     {
+        ErrorMessage = null;
         ActiveUrl = url;
         NowPlayingTitle = title;
         IsPlaying = true;
@@ -167,6 +176,14 @@ public partial class MusicViewModel : ViewModelBase
     {
         if (ActiveUrl is { } url)
             NavigateRequested?.Invoke(url);
+    }
+
+    /// <summary>Shell reports when the native WebView could not start (e.g. missing iOS backend).</summary>
+    public void ReportPlayerUnavailable(string message)
+    {
+        ErrorMessage = message;
+        StatusMessage = null;
+        IsPlaying = false;
     }
 
     private void Remember(string url, string title)

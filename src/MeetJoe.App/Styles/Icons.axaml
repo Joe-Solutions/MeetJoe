@@ -17,6 +17,8 @@
   <StreamGeometry x:Key="Icon.SkipBack">M19 20L9 12l10-8v16z M5 19V5</StreamGeometry>
   <StreamGeometry x:Key="Icon.SkipForward">M5 4l10 8-10 8V4z M19 5v14</StreamGeometry>
   <StreamGeometry x:Key="Icon.Settings">M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.More">M4 6h16 M4 12h16 M4 18h16</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Back">M19 12H5 M12 19l-7-7 7-7</StreamGeometry>
 
   <StreamGeometry x:Key="Icon.Plus">M12 5v14 M5 12h14</StreamGeometry>
   <StreamGeometry x:Key="Icon.Close">M18 6L6 18 M6 6l12 12</StreamGeometry>

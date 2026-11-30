@@ -1281,6 +1281,9 @@ public partial class CalendarViewModel : ViewModelBase
         RefreshSelectedDayMeetings();
     }
 
+    /// <summary>Phone layout: single column (calendar above forms).</summary>
+    [ObservableProperty] private bool _isCompact;
+
     public ObservableCollection<MeetingViewModel> Meetings { get; } = [];
     public ObservableCollection<MeetingViewModel> Upcoming { get; } = [];
     public ObservableCollection<CalendarDayCellViewModel> MonthDays { get; } = [];
@@ -1953,6 +1956,9 @@ public partial class SettingsViewModel : ViewModelBase
         RefreshUpdateStatus();
         _updates.StatusChanged += RefreshUpdateStatus;
     }
+
+    /// <summary>Phone layout: fluid width, stacked actions.</summary>
+    [ObservableProperty] private bool _isCompact;
 
     private void OnMeChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

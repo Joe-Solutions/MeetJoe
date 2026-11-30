@@ -77,23 +77,41 @@ public partial class WorkspacesViewModel : ViewModelBase
     [ObservableProperty] private MessageThreadViewModel? _thread;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(CanAddMembers), nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(CanAddMembers), nameof(ShowEmptyState), nameof(ShowListPane), nameof(ShowStagePane), nameof(ShowEmptyPane), nameof(ListColumnSpan), nameof(StageColumn), nameof(StageColumnSpan))]
     private ChannelViewModel? _selectedChannel;
 
-    [ObservableProperty] private bool _isMembersPanelOpen;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowMembersPanel))]
+    private bool _isMembersPanelOpen;
     [ObservableProperty] private string? _membersError;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyState), nameof(ShowListPane), nameof(ShowStagePane), nameof(ShowEmptyPane), nameof(ListColumnSpan), nameof(StageColumn), nameof(StageColumnSpan))]
     private bool _isCreatingWorkspace;
     [ObservableProperty] private string _newWorkspaceName = string.Empty;
     [ObservableProperty] private string _newWorkspaceDescription = string.Empty;
     [ObservableProperty] private string? _createError;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowListPane), nameof(ShowStagePane), nameof(ShowEmptyPane), nameof(ListColumnSpan), nameof(StageColumn), nameof(StageColumnSpan), nameof(ShowMembersPanel))]
+    private bool _isCompact;
+
     public bool HasSelection => SelectedChannel is not null;
     public bool ShowEmptyState => SelectedChannel is null && !IsCreatingWorkspace;
+    public bool ShowListPane => !IsCompact || (!HasSelection && !IsCreatingWorkspace);
+    public bool ShowStagePane => HasSelection || IsCreatingWorkspace;
+    public bool ShowEmptyPane => !IsCompact && ShowEmptyState;
+    public bool ShowMembersPanel => IsMembersPanelOpen && !IsCompact;
+    public int ListColumnSpan => IsCompact ? 3 : 1;
+    public int StageColumn => IsCompact ? 0 : 1;
+    public int StageColumnSpan => IsCompact ? 3 : 1;
     public bool HasNoWorkspaces => !IsLoading && Workspaces.Count == 0;
     public bool CanAddMembers => SelectedChannel?.Workspace.IsOwner == true;
+
+    partial void OnIsCompactChanged(bool value)
+    {
+        if (value) IsMembersPanelOpen = false;
+    }
 
     public void Detach()
     {
@@ -146,6 +164,14 @@ public partial class WorkspacesViewModel : ViewModelBase
 
     [RelayCommand]
     private void SelectChannel(ChannelViewModel channel) => SelectedChannel = channel;
+
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        SelectedChannel = null;
+        IsCreatingWorkspace = false;
+        IsMembersPanelOpen = false;
+    }
 
     partial void OnSelectedChannelChanged(ChannelViewModel? oldValue, ChannelViewModel? newValue)
     {

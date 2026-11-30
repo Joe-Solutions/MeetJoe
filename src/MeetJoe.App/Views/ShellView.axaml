@@ -41,9 +41,10 @@
            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-4000,-4000,0,0"
            IsHitTestVisible="False" ZIndex="0" ClipToBounds="True" />
 
-    <Grid ColumnDefinitions="80,*">
-    <!-- Left rail -->
-    <Border Background="{StaticResource Brush.RailGlass}" BorderBrush="#33E8F1F5" BorderThickness="0,0,1,0">
+    <Grid RowDefinitions="*,Auto" ColumnDefinitions="Auto,*">
+    <!-- Left rail (desktop) -->
+    <Border Grid.RowSpan="2" Width="80" IsVisible="{Binding !IsCompact}"
+            Background="{StaticResource Brush.RailGlass}" BorderBrush="#33E8F1F5" BorderThickness="0,0,1,0">
       <DockPanel Margin="0,14,0,12">
         <Border DockPanel.Dock="Top" Width="36" Height="36" CornerRadius="10" Margin="0,0,0,16"
                 Background="{StaticResource Brush.Accent}" ToolTip.Tip="{Binding OrganizationName}">
@@ -70,7 +71,7 @@
       </DockPanel>
     </Border>
 
-    <Panel Grid.Column="1">
+    <Panel Grid.Column="1" Grid.Row="0" c:KeyboardAvoidance.Enable="True">
       <Grid RowDefinitions="Auto,Auto,*">
         <!-- Lost connection -->
         <Border Grid.Row="0" Background="{StaticResource Brush.DangerSoft}" Padding="24,8"
@@ -714,6 +715,43 @@
         </Border>
       </Border>
     </Panel>
+
+    <!-- Bottom tabs (phone / compact) -->
+    <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" IsVisible="{Binding IsCompact}"
+            Background="{StaticResource Brush.RailGlass}" BorderBrush="#33E8F1F5" BorderThickness="0,1,0,0"
+            Padding="4,6,4,10">
+      <ItemsControl ItemsSource="{Binding MobileTabItems}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Rows="1" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:RailItemViewModel">
+            <Button Classes="tab" Classes.selected="{Binding IsSelected}"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).NavigateCommand}"
+                    CommandParameter="{Binding}">
+              <Panel>
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                  <c:Icon Data="{Binding Icon, Converter={x:Static c:IconConverter.Instance}}" Size="22"
+                          HorizontalAlignment="Center" />
+                  <TextBlock Text="{Binding Label}" FontSize="10" FontWeight="SemiBold"
+                             HorizontalAlignment="Center" />
+                </StackPanel>
+                <Border IsVisible="{Binding HasBadge}" Background="{StaticResource Brush.Accent}"
+                        CornerRadius="8" MinWidth="16" Height="16" Padding="4,0"
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,10,0">
+                  <TextBlock Text="{Binding Badge}" FontSize="10" FontWeight="Bold"
+                             Foreground="{StaticResource Brush.OnAccent}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </Panel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
   </Grid>
   </Panel>
 </UserControl>

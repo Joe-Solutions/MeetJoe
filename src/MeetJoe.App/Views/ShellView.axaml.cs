@@ -36,12 +36,18 @@ public partial class ShellView : UserControl
         _musicPipDrag = new FloatingPipDrag(MusicMiniPlayerRoot, MusicMiniPlayerHandle);
         // Place default PiP once the shell has a real size.
         LayoutUpdated += OnShellLayoutUpdated;
+        SizeChanged += OnShellSizeChanged;
         MusicView.PlayerSlotChanged += OnMusicPlayerSlotChanged;
         DetachedFromVisualTree += (_, _) =>
         {
             MusicView.PlayerSlotChanged -= OnMusicPlayerSlotChanged;
             _ = ShutdownMusicHostAsync();
         };
+    }
+
+    private void OnShellSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        _vm?.SetCompactFromWidth(e.NewSize.Width);
     }
 
     private Size _lastShellContentSize;
@@ -145,6 +151,11 @@ public partial class ShellView : UserControl
         {
             EnsureMusicHost();
             _musicHost?.Show(url);
+            if (_musicHost is { IsAvailable: false } && _vm is not null)
+            {
+                _vm.Music.ReportPlayerUnavailable(
+                    "YouTube player could not start on this device. Update MeetJoe and try again.");
+            }
             SyncMusicPlayerSurface();
         }, DispatcherPriority.Loaded);
     }

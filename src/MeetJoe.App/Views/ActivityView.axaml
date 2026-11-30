@@ -5,9 +5,13 @@
              x:Class="MeetJoe.App.Views.ActivityView"
              x:DataType="vm:ActivityViewModel"
              Background="Transparent">
-  <Grid ColumnDefinitions="360,*">
+  <Grid ColumnDefinitions="360,*"
+        c:CompactLayout.DesktopColumns="360,*"
+        c:CompactLayout.IsCompact="{Binding IsCompact}"
+        ClipToBounds="True">
     <!-- Left: glass Activity feed (Teams-style) -->
-    <Border Classes="activitylistpane">
+    <Border Classes="activitylistpane" IsVisible="{Binding ShowListPane}"
+            Grid.ColumnSpan="{Binding ListColumnSpan}">
       <Grid RowDefinitions="Auto,*">
         <Border Classes="stageheader glassheader">
           <Grid ColumnDefinitions="*,Auto">
@@ -87,8 +91,9 @@
     </Border>
 
     <!-- Right: opaque chat / detail stage -->
-    <Panel Grid.Column="1" Background="{StaticResource Brush.Canvas}">
-      <!-- Empty: nothing selected -->
+    <Panel Grid.Column="{Binding DetailColumn}" Grid.ColumnSpan="{Binding DetailColumnSpan}"
+           Background="{StaticResource Brush.Canvas}" IsVisible="{Binding ShowDetailPane}">
+      <!-- Empty: nothing selected (desktop) -->
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
                   IsVisible="{Binding ShowEmptyDetail}">
         <TextBlock Classes="h1" HorizontalAlignment="Center" Text="Select an activity" />
@@ -99,10 +104,15 @@
 
       <!-- Non-chat detail (meeting invite / missed call) -->
       <Border MaxWidth="480" HorizontalAlignment="Center" VerticalAlignment="Center"
-              Margin="32" Padding="28" CornerRadius="14"
+              Margin="24" Padding="24" CornerRadius="14"
               Background="{StaticResource Brush.Panel}" BorderBrush="{StaticResource Brush.Border}"
               BorderThickness="1" IsVisible="{Binding ShowDetailCard}">
         <StackPanel Spacing="14">
+          <Button Classes="ghost square" HorizontalAlignment="Left" Margin="0,0,0,4"
+                  IsVisible="{Binding IsCompact}" Command="{Binding ClearSelectionCommand}"
+                  ToolTip.Tip="Back">
+            <c:Icon Data="{StaticResource Icon.Back}" Size="20" />
+          </Button>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <c:Avatar Width="48" Height="48"
                       DisplayName="{Binding Selected.Actor.DisplayName}"
@@ -132,11 +142,18 @@
       <!-- Chat thread -->
       <Grid RowDefinitions="Auto,*" IsVisible="{Binding ShowThread}">
         <Border Classes="stageheader">
-          <StackPanel VerticalAlignment="Center" Spacing="2">
-            <TextBlock Classes="h2" Text="{Binding DetailTitle}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-            <TextBlock Classes="muted small" Text="{Binding DetailSubtitle}" MaxLines="1"
-                       TextTrimming="CharacterEllipsis" />
-          </StackPanel>
+          <DockPanel>
+            <Button DockPanel.Dock="Left" Classes="ghost square" Margin="0,0,8,0"
+                    IsVisible="{Binding IsCompact}" Command="{Binding ClearSelectionCommand}"
+                    ToolTip.Tip="Back">
+              <c:Icon Data="{StaticResource Icon.Back}" Size="20" />
+            </Button>
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Classes="h2" Text="{Binding DetailTitle}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="muted small" Text="{Binding DetailSubtitle}" MaxLines="1"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DockPanel>
         </Border>
         <ContentControl Grid.Row="1" Content="{Binding Thread}" />
       </Grid>

@@ -114,12 +114,16 @@ public partial class ActivityViewModel : ViewModelBase
     private int _unreadCount;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowEmptyDetail), nameof(ShowThread), nameof(ShowDetailCard))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowEmptyDetail), nameof(ShowThread), nameof(ShowDetailCard), nameof(ShowListPane), nameof(ShowDetailPane), nameof(ListColumnSpan), nameof(DetailColumn), nameof(DetailColumnSpan))]
     private ActivityItemViewModel? _selected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowThread), nameof(ShowDetailCard), nameof(ShowEmptyDetail))]
+    [NotifyPropertyChangedFor(nameof(ShowThread), nameof(ShowDetailCard), nameof(ShowEmptyDetail), nameof(ShowDetailPane))]
     private MessageThreadViewModel? _thread;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowListPane), nameof(ShowDetailPane), nameof(ShowEmptyDetail), nameof(ListColumnSpan), nameof(DetailColumn), nameof(DetailColumnSpan))]
+    private bool _isCompact;
 
     [ObservableProperty] private string _detailTitle = string.Empty;
     [ObservableProperty] private string _detailSubtitle = string.Empty;
@@ -129,7 +133,12 @@ public partial class ActivityViewModel : ViewModelBase
     public bool HasSelection => Selected is not null;
     public bool ShowThread => Thread is not null;
     public bool ShowDetailCard => Selected is not null && Thread is null && !CanOpenSelectedAsChat;
-    public bool ShowEmptyDetail => Selected is null;
+    public bool ShowEmptyDetail => !IsCompact && Selected is null;
+    public bool ShowListPane => !IsCompact || !HasSelection;
+    public bool ShowDetailPane => !IsCompact || HasSelection;
+    public int ListColumnSpan => IsCompact ? 2 : 1;
+    public int DetailColumn => IsCompact ? 0 : 1;
+    public int DetailColumnSpan => IsCompact ? 2 : 1;
     private bool CanOpenSelectedAsChat => Selected?.CanOpenChat == true;
 
     public event Action? UnreadChanged;
@@ -262,6 +271,16 @@ public partial class ActivityViewModel : ViewModelBase
         {
             ErrorMessage = Describe.Error(ex);
         }
+    }
+
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        if (Selected is not null) Selected.IsSelected = false;
+        Selected = null;
+        Thread = null;
+        DetailTitle = string.Empty;
+        DetailSubtitle = string.Empty;
     }
 
     [RelayCommand]

@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MeetJoe.App.ViewModels"
+             xmlns:c="using:MeetJoe.App.Controls"
+             x:Class="MeetJoe.App.Views.MoreHubView"
+             x:DataType="vm:MoreHubViewModel"
+             Background="{StaticResource Brush.Canvas}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="stageheader">
+      <TextBlock Classes="h1" VerticalAlignment="Center" Text="More" />
+    </Border>
+    <ScrollViewer>
+      <ItemsControl ItemsSource="{Binding Items}" Margin="12,8,12,24">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="6" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:RailItemViewModel">
+            <Button Classes="row" Padding="14,14" HorizontalContentAlignment="Stretch"
+                    Command="{Binding $parent[UserControl].((vm:MoreHubViewModel)DataContext).NavigateCommand}"
+                    CommandParameter="{Binding}">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                <c:Icon Data="{Binding Icon, Converter={x:Static c:IconConverter.Instance}}" Size="22"
+                        VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="16" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

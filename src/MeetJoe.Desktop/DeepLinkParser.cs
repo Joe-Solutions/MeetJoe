@@ -36,6 +36,30 @@ internal static class DeepLinkParser
         return null;
     }
 
+    /// <summary>Extracts email + code from meetjoe://reset-password?email=…&amp;code=…</summary>
+    public static bool TryParsePasswordReset(string? value, out string? email, out string? code)
+    {
+        email = null;
+        code = null;
+        if (!TryParseMeetJoeUri(value, out var uri)) return false;
+
+        var hostIsReset = uri.Host.Equals("reset-password", StringComparison.OrdinalIgnoreCase);
+        var pathIsReset = uri.AbsolutePath.Contains("reset-password", StringComparison.OrdinalIgnoreCase);
+        if (!hostIsReset && !pathIsReset) return false;
+
+        foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var pair = part.Split('=', 2);
+            if (pair.Length != 2) continue;
+            if (pair[0].Equals("email", StringComparison.OrdinalIgnoreCase))
+                email = Uri.UnescapeDataString(pair[1]);
+            else if (pair[0].Equals("code", StringComparison.OrdinalIgnoreCase))
+                code = Uri.UnescapeDataString(pair[1]);
+        }
+
+        return !string.IsNullOrWhiteSpace(email) || !string.IsNullOrWhiteSpace(code);
+    }
+
     /// <summary>Extracts a conversation id from meetjoe://chat?id=…</summary>
     public static Guid? TryParseChatId(string? value)
     {

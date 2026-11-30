@@ -85,14 +85,13 @@ public sealed class YouTubePlayerHost : Panel
         try
         {
             _webView = WebViewPlatformHooks.CreateMediaWebView?.Invoke() ?? new LibraryMediaWebView();
+            Children.Clear();
+            Children.Add(_webView.View);
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Trace.TraceError($"MeetJoe YouTube WebView unavailable: {ex}");
             _webView = null;
-            return;
         }
-
-        Children.Clear();
-        Children.Add(_webView.View);
     }
 }

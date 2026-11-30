@@ -76,6 +76,8 @@ public interface IAuthService
 public interface IMeetJoeApi
 {
     Task RegisterAsync(RegisterRequest request, CancellationToken ct = default);
+    Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default);
+    Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default);
 
     Task<MeDto> GetMeAsync(CancellationToken ct = default);
     Task<MeDto> UpdateProfileAsync(UpdateProfileRequest request, CancellationToken ct = default);
