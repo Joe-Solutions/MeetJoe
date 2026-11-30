@@ -133,7 +133,10 @@ public partial class MessageViewModel : ObservableObject
         CreatedAt = message.CreatedAt;
         Sender = context.People.Get(message.Sender);
         IsMine = message.Sender.Id == context.People.MyId;
-        TimeText = message.CreatedAt.ToLocalTime().ToString("h:mm tt");
+        // Mobile/compact: short weekday so the meta row fits; desktop keeps full day name.
+        TimeText = AppLayout.IsMobileHost
+            ? Describe.MessageStampShort(message.CreatedAt)
+            : Describe.MessageStamp(message.CreatedAt);
         Attachments = message.Attachments.Select(a => new AttachmentViewModel(a, context)).ToList();
         Apply(message);
     }
@@ -263,7 +266,7 @@ public partial class MessageViewModel : ObservableObject
             QuotedIsDeleted = message.ParentIsDeleted;
             QuotedBody = message.ParentIsDeleted ? null : message.ParentBody;
             QuotedTimeText = message.ParentCreatedAt is { } at
-                ? at.ToLocalTime().ToString("M/d/yy h:mm tt")
+                ? Describe.MessageStampShort(at)
                 : null;
             return;
         }
@@ -274,7 +277,7 @@ public partial class MessageViewModel : ObservableObject
         QuotedSenderName = parent.Sender.DisplayName;
         QuotedIsDeleted = parent.IsDeleted;
         QuotedBody = parent.IsDeleted ? null : parent.Body;
-        QuotedTimeText = parent.CreatedAt.ToLocalTime().ToString("M/d/yy h:mm tt");
+        QuotedTimeText = Describe.MessageStampShort(parent.CreatedAt);
     }
 
     [RelayCommand]
