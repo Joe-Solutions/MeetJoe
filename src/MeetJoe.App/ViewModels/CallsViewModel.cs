@@ -68,8 +68,9 @@ public partial class CallHistoryItemViewModel : ObservableObject
         IsInitiator = call.Initiator.Id == people.MyId;
         var mine = call.Participants.FirstOrDefault(p => p.UserId == people.MyId);
         MyStatus = mine?.Status;
-        // Active call I already left — rejoin via answer, shown as Return to call (not a new Call).
-        CanReturnToCall = call.IsActive && mine?.Status == CallParticipantStatus.Left;
+        // Still-active call I left (or Joined without a local session) — Return to call, not Call again.
+        CanReturnToCall = call.IsActive
+            && mine?.Status is CallParticipantStatus.Left or CallParticipantStatus.Joined;
         CanEndForEveryone = call.IsActive && IsInitiator;
         Title = call.Kind == CallKind.Direct
             ? Peer.DisplayName
@@ -346,10 +347,8 @@ public partial class CallsViewModel : ViewModelBase
 
     public bool IsEmpty => !IsLoading && History.Count == 0 && ErrorMessage is null;
     public bool HasIncoming => Incoming is not null && ActiveJoin is null;
-    /// <summary>Local media session or a server-side active call recovered after restart.</summary>
-    public bool IsInCall =>
-        ActiveJoin is not null
-        || (ActiveCall is { IsActive: true } && ActiveCall.Id != _suppressRecoverCallId);
+    /// <summary>True only while this client has an open call session (LiveKit join).</summary>
+    public bool IsInCall => ActiveJoin is not null;
     public bool HasMedia => MediaPageUri is not null && ActiveJoin is not null;
     public bool IsRinging => ActiveJoin is not null && ActiveCall?.ConnectedAt is null;
 
@@ -434,18 +433,15 @@ public partial class CallsViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// After restart the WebView join is gone but the server may still mark the call active —
-    /// keep ActiveCall so Leave/End stays available and new calls are not blocked forever.
+    /// Keep ActiveCall in sync while we have a local join. Do not sticky-recover the shell
+    /// call bar for calls we already left — rejoin from Chat / Calls history instead.
     /// </summary>
     private void ReconcileActiveCall(CallDto? serverActive)
     {
-        if (serverActive is not null
-            && (_suppressRecoverCallId == serverActive.Id || !serverActive.IsActive))
+        if (serverActive is not null && !serverActive.IsActive)
             serverActive = null;
 
-        if (serverActive is null)
-            _suppressRecoverCallId = null;
-
+        // Prefer the call that matches our open session.
         if (ActiveJoin is { } join)
         {
             if (serverActive is null || serverActive.Id != join.CallId)
@@ -453,17 +449,37 @@ public partial class CallsViewModel : ViewModelBase
             else
                 ActiveCall = serverActive;
         }
-        else if (serverActive is not null)
-        {
-            ActiveCall = serverActive;
-            PeerNameHint = PeerNameFrom(serverActive);
-        }
         else if (ActiveCall is not null || MediaPageUri is not null || IsStageExpanded)
         {
             ClearCallSession(keepPeerName: false);
         }
 
+        if (_suppressRecoverCallId is { } suppressed
+            && (serverActive is null || serverActive.Id != suppressed
+                || !IsPresentOnCall(serverActive, _context.People.MyId)))
+        {
+            // Suppressed leave stands until that call ends or we are present on another call.
+            if (serverActive is null || serverActive.Id != suppressed)
+                _suppressRecoverCallId = null;
+        }
+
         NotifyCallChrome();
+    }
+
+    private static bool IsPresentOnCall(CallDto call, Guid myId)
+    {
+        var me = call.Participants.FirstOrDefault(p => p.UserId == myId);
+        return me?.Status is CallParticipantStatus.Joined or CallParticipantStatus.Ringing;
+    }
+
+    /// <summary>Active call on this chat to return to when the user is not in a local media session.</summary>
+    public CallHistoryItemViewModel? FindReturnableCall(Guid conversationId)
+    {
+        if (ActiveJoin is not null) return null;
+        return History.FirstOrDefault(h =>
+            h.ConversationId == conversationId
+            && h.IsActive
+            && h.MyStatus is CallParticipantStatus.Left or CallParticipantStatus.Joined);
     }
 
     private void ClearCallSession(bool keepPeerName)
@@ -521,11 +537,19 @@ public partial class CallsViewModel : ViewModelBase
     private Task CallAgainAsync(CallHistoryItemViewModel item) =>
         StartFromConversationAsync(item.ConversationId, item.Title);
 
-    /// <summary>Rejoin an active call after leaving (or answer a still-ringing invite).</summary>
+    /// <summary>Rejoin an active call after leaving, or restore media if already joined.</summary>
     [RelayCommand]
-    private async Task ReturnToCallAsync(CallHistoryItemViewModel item)
+    private async Task ReturnToCallAsync(CallHistoryItemViewModel? item)
     {
-        if (!item.CanReturnToCall) return;
+        if (item is null) return;
+        if (ActiveJoin?.CallId == item.Id)
+        {
+            IsStageExpanded = true;
+            NotifyCallChrome();
+            return;
+        }
+
+        if (!item.CanReturnToCall && item.MyStatus != CallParticipantStatus.Joined) return;
         ErrorMessage = null;
         try
         {
@@ -546,6 +570,28 @@ public partial class CallsViewModel : ViewModelBase
         {
             ErrorMessage = Describe.Error(ex);
         }
+    }
+
+    /// <summary>Used by Chat: start a new call, or return to the active one on this conversation.</summary>
+    public async Task StartOrReturnForConversationAsync(Guid conversationId, string? peerName = null)
+    {
+        if (ActiveJoin is not null && ActiveCall?.ConversationId == conversationId)
+        {
+            IsStageExpanded = true;
+            NotifyCallChrome();
+            return;
+        }
+
+        var returnable = FindReturnableCall(conversationId)
+                         ?? History.FirstOrDefault(h =>
+                             h.ConversationId == conversationId && h.IsActive && h.CanReturnToCall);
+        if (returnable is not null)
+        {
+            await ReturnToCallAsync(returnable);
+            return;
+        }
+
+        await StartFromConversationAsync(conversationId, peerName);
     }
 
     [RelayCommand]

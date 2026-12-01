@@ -165,7 +165,7 @@ public partial class ChatViewModel : ViewModelBase
     private bool _isMembersPanelOpen;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowEmptyState), nameof(CanManageMembers), nameof(CanRenameGroup), nameof(ShowListPane), nameof(ShowStagePane), nameof(ShowEmptyPane), nameof(ListColumnSpan), nameof(StageColumn), nameof(StageColumnSpan))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowEmptyState), nameof(CanManageMembers), nameof(CanRenameGroup), nameof(ShowListPane), nameof(ShowStagePane), nameof(ShowEmptyPane), nameof(ListColumnSpan), nameof(StageColumn), nameof(StageColumnSpan), nameof(CanReturnToActiveCall), nameof(CallActionTip))]
     private ConversationViewModel? _selected;
 
     [ObservableProperty]
@@ -223,6 +223,21 @@ public partial class ChatViewModel : ViewModelBase
 
     /// <summary>Raised when the user starts a VoIP call from the open conversation.</summary>
     public Func<Guid, Task>? StartCallHandler { get; set; }
+
+    /// <summary>Wired by the shell — finds an active call on this chat the user can return to.</summary>
+    public Func<Guid, CallHistoryItemViewModel?>? ActiveCallLookup { get; set; }
+
+    /// <summary>True when the open chat has a still-active call to rejoin (not a sticky shell bar).</summary>
+    public bool CanReturnToActiveCall =>
+        Selected is { } selected && ActiveCallLookup?.Invoke(selected.Id) is not null;
+
+    public string CallActionTip => CanReturnToActiveCall ? "Return to call" : "Start call";
+
+    public void RefreshCallAction()
+    {
+        OnPropertyChanged(nameof(CanReturnToActiveCall));
+        OnPropertyChanged(nameof(CallActionTip));
+    }
 
     public void Detach()
     {
