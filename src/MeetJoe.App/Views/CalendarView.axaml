@@ -126,6 +126,10 @@
                                   IsVisible="{Binding CanJoin}"
                                   Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
                                   CommandParameter="{Binding}" />
+                          <Button Classes="danger" Content="Cancel"
+                                  IsVisible="{Binding CanCancel}"
+                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).CancelMeetingCommand}"
+                                  CommandParameter="{Binding}" />
                           <TextBlock Classes="muted small" Text="Meeting Ended" VerticalAlignment="Center"
                                      IsVisible="{Binding HasEnded}" />
                         </StackPanel>
@@ -215,10 +219,16 @@
                         <StackPanel Spacing="3">
                           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                           <TextBlock Classes="muted small" Text="{Binding WhenText}" />
-                          <Button Classes="secondary" Content="Join" HorizontalAlignment="Left"
-                                  IsVisible="{Binding CanJoin}"
-                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
-                                  CommandParameter="{Binding}" />
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Classes="secondary" Content="Join" HorizontalAlignment="Left"
+                                    IsVisible="{Binding CanJoin}"
+                                    Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
+                                    CommandParameter="{Binding}" />
+                            <Button Classes="danger" Content="Cancel" HorizontalAlignment="Left"
+                                    IsVisible="{Binding CanCancel}"
+                                    Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).CancelMeetingCommand}"
+                                    CommandParameter="{Binding}" />
+                          </StackPanel>
                         </StackPanel>
                       </Border>
                     </DataTemplate>
@@ -385,12 +395,18 @@
                                      MaxLines="1" TextTrimming="CharacterEllipsis" />
                           <TextBlock Classes="muted small" Text="{Binding Summary}" />
                         </StackPanel>
-                        <Button Grid.Column="1" Classes="secondary" Content="Join" VerticalAlignment="Center"
-                                IsVisible="{Binding CanJoin}"
-                                Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
-                                CommandParameter="{Binding}" />
-                        <TextBlock Grid.Column="1" Classes="muted small" Text="Meeting Ended"
-                                   VerticalAlignment="Center" IsVisible="{Binding HasEnded}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Button Classes="secondary" Content="Join"
+                                  IsVisible="{Binding CanJoin}"
+                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
+                                  CommandParameter="{Binding}" />
+                          <Button Classes="danger" Content="Cancel"
+                                  IsVisible="{Binding CanCancel}"
+                                  Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).CancelMeetingCommand}"
+                                  CommandParameter="{Binding}" />
+                          <TextBlock Classes="muted small" Text="Meeting Ended"
+                                     VerticalAlignment="Center" IsVisible="{Binding HasEnded}" />
+                        </StackPanel>
                       </Grid>
                       <StackPanel Spacing="4" IsVisible="{Binding HasGuestInvites}">
                         <TextBlock Classes="muted small" Text="Guest join links (copy to resend)" />

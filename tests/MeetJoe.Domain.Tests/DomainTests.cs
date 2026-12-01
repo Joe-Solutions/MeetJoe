@@ -414,6 +414,25 @@ public class CallTests
         call.MarkConnected(Now.AddSeconds(10));
         Assert.False(call.IsUnansweredRingExpired(Now.AddSeconds(60)));
     }
+
+    [Fact]
+    public void A_left_participant_can_rejoin_an_active_call()
+    {
+        var ana = Guid.NewGuid();
+        var ben = Guid.NewGuid();
+        var cam = Guid.NewGuid();
+        var call = Call.Start(Guid.NewGuid(), Guid.NewGuid(), ana, [ben, cam], Now);
+        call.Participants.Single(p => p.UserId == ben).Answer(Now.AddSeconds(1));
+        call.MarkConnected(Now.AddSeconds(1));
+
+        var benRow = call.Participants.Single(p => p.UserId == ben);
+        benRow.Leave(Now.AddSeconds(30));
+        Assert.Equal(CallParticipantStatus.Left, benRow.Status);
+
+        benRow.Rejoin(Now.AddSeconds(45));
+        Assert.Equal(CallParticipantStatus.Joined, benRow.Status);
+        Assert.Null(benRow.LeftAt);
+    }
 }
 
 public class FileObjectTests

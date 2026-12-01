@@ -50,8 +50,12 @@
                                Text="{Binding StatusText}" />
                   </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Classes="primary" Padding="12,6" MinHeight="32" Content="Return to call"
+                              IsVisible="{Binding CanReturnToCall}"
+                              Command="{Binding $parent[UserControl].((vm:CallsViewModel)DataContext).ReturnToCallCommand}"
+                              CommandParameter="{Binding}" />
                       <Button Classes="danger" Padding="12,6" MinHeight="32" Content="End"
-                              IsVisible="{Binding IsActive}"
+                              IsVisible="{Binding CanEndForEveryone}"
                               Command="{Binding $parent[UserControl].((vm:CallsViewModel)DataContext).EndCallCommand}"
                               CommandParameter="{Binding}" />
                       <Button Classes="secondary" Padding="12,6" MinHeight="32" Content="Message"

@@ -149,4 +149,14 @@ public class CallParticipant
         Status = CallParticipantStatus.Left;
         LeftAt = now;
     }
+
+    /// <summary>Re-enter an active call after leaving (group calls stay up for others).</summary>
+    public void Rejoin(DateTimeOffset now)
+    {
+        if (Status != CallParticipantStatus.Left)
+            throw new DomainException("You can only rejoin a call you have left.");
+        Status = CallParticipantStatus.Joined;
+        LeftAt = null;
+        AnsweredAt ??= now;
+    }
 }
