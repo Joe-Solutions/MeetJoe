@@ -79,9 +79,18 @@
       <Border Classes="stageheader">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
-            <Button Classes="ghost square" VerticalAlignment="Center" ToolTip.Tip="Start call"
+            <Button Classes="ghost square" VerticalAlignment="Center"
+                    ToolTip.Tip="{Binding CallActionTip}"
                     Command="{Binding StartCallCommand}" IsVisible="{Binding HasSelection}">
-              <c:Icon Data="{StaticResource Icon.Calls}" Size="19" />
+              <Panel>
+                <c:Icon Data="{StaticResource Icon.Calls}" Size="19"
+                        IsVisible="{Binding !CanReturnToActiveCall}" />
+                <Border IsVisible="{Binding CanReturnToActiveCall}"
+                        Background="{StaticResource Brush.Accent}" CornerRadius="8" Padding="6,4">
+                  <TextBlock Text="Return to call" FontSize="11" FontWeight="SemiBold"
+                             Foreground="{StaticResource Brush.OnAccent}" />
+                </Border>
+              </Panel>
             </Button>
             <Button Classes="ghost square" VerticalAlignment="Center" ToolTip.Tip="People"
                     Command="{Binding ToggleMembersPanelCommand}" IsVisible="{Binding HasSelection}">

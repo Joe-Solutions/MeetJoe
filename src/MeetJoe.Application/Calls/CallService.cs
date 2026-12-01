@@ -64,9 +64,13 @@ public sealed class CallService(
 
         var now = time.Now();
         var me = call.Participants.First(p => p.UserId == userId);
-        // Ringing → first answer; Left → rejoin a still-active group call.
+        // Ringing → first answer; Left → rejoin; already Joined → refresh LiveKit token only.
         if (me.Status == Domain.CallParticipantStatus.Left)
             me.Rejoin(now);
+        else if (me.Status == Domain.CallParticipantStatus.Joined)
+        {
+            // Orphaned client session (restart / sticky-bar recovery) — stay Joined, re-issue token.
+        }
         else
             me.Answer(now);
         call.MarkConnected(now);

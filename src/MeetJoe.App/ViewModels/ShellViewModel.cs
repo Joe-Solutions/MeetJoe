@@ -116,8 +116,9 @@ public partial class ShellViewModel : ViewModelBase
         Chat.StartCallHandler = async conversationId =>
         {
             var peer = Chat.Selected?.Title;
-            await Calls.StartFromConversationAsync(conversationId, peer);
+            await Calls.StartOrReturnForConversationAsync(conversationId, peer);
         };
+        Chat.ActiveCallLookup = conversationId => Calls.FindReturnableCall(conversationId);
         Calls.OpenConversationHandler = async conversationId =>
         {
             Navigate(_chatItem);
@@ -323,7 +324,19 @@ public partial class ShellViewModel : ViewModelBase
     public void ShowCalendar() => Navigate(_calendarItem);
 
     [RelayCommand]
-    private void ReturnToCall() => Calls.ExpandStageCommand.Execute(null);
+    private void ReturnToCall()
+    {
+        // Prefer expanding live media; otherwise this bar should not appear after leave.
+        if (Calls.HasMedia)
+            Calls.ExpandStageCommand.Execute(null);
+        else if (Calls.ActiveCall is { } call)
+        {
+            var item = Calls.History.FirstOrDefault(h => h.Id == call.Id)
+                       ?? Calls.FindReturnableCall(call.ConversationId);
+            if (item is not null && Calls.ReturnToCallCommand.CanExecute(item))
+                _ = Calls.ReturnToCallCommand.ExecuteAsync(item);
+        }
+    }
 
     [RelayCommand]
     private void DismissMeetingInvite()
@@ -425,6 +438,7 @@ public partial class ShellViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowIncomingCall));
         OnPropertyChanged(nameof(ShowCallStage));
         OnPropertyChanged(nameof(ShowCallBar));
+        Chat.RefreshCallAction();
         if (Calls.HasIncoming || Calls.IsInCall || Calls.HasMedia)
             _ = Music.PauseForCallAsync();
     }
