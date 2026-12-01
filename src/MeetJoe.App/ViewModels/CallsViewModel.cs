@@ -65,11 +65,17 @@ public partial class CallHistoryItemViewModel : ObservableObject
             ? Initiator
             : people.Get(peer.UserId, peer.DisplayName);
         IsActive = call.IsActive;
+        IsInitiator = call.Initiator.Id == people.MyId;
+        var mine = call.Participants.FirstOrDefault(p => p.UserId == people.MyId);
+        MyStatus = mine?.Status;
+        // Active call I already left — rejoin via answer, shown as Return to call (not a new Call).
+        CanReturnToCall = call.IsActive && mine?.Status == CallParticipantStatus.Left;
+        CanEndForEveryone = call.IsActive && IsInitiator;
         Title = call.Kind == CallKind.Direct
             ? Peer.DisplayName
             : $"Group call ({call.Participants.Count})";
         TimeText = Describe.Time(call.CreatedAt);
-        (StatusText, StatusKind) = DescribeStatus(call);
+        (StatusText, StatusKind) = DescribeStatus(call, people.MyId);
     }
 
     public Guid Id { get; }
@@ -79,6 +85,11 @@ public partial class CallHistoryItemViewModel : ObservableObject
     /// <summary>Other party for direct calls; initiator for group history avatar.</summary>
     public PersonViewModel Peer { get; }
     public bool IsActive { get; }
+    public bool IsInitiator { get; }
+    public CallParticipantStatus? MyStatus { get; }
+    /// <summary>Show Return to call when the room is still up and I'm not currently joined.</summary>
+    public bool CanReturnToCall { get; }
+    public bool CanEndForEveryone { get; }
     public string Title { get; }
     public string StatusText { get; }
     public string TimeText { get; }
@@ -88,10 +99,15 @@ public partial class CallHistoryItemViewModel : ObservableObject
     public bool IsRejectedStatus => StatusKind == CallHistoryStatusKind.Rejected;
     public bool IsDurationStatus => StatusKind == CallHistoryStatusKind.Duration;
 
-    private static (string Text, CallHistoryStatusKind Kind) DescribeStatus(CallDto call)
+    private static (string Text, CallHistoryStatusKind Kind) DescribeStatus(CallDto call, Guid myId)
     {
         if (call.IsActive)
+        {
+            var mine = call.Participants.FirstOrDefault(p => p.UserId == myId);
+            if (mine?.Status == CallParticipantStatus.Left)
+                return ("In progress · you left", CallHistoryStatusKind.Other);
             return call.ConnectedAt is null ? ("Ringing…", CallHistoryStatusKind.Other) : ("In progress", CallHistoryStatusKind.Other);
+        }
 
         if (call.ConnectedAt is { } connected && call.EndedAt is { } ended)
         {
@@ -505,10 +521,37 @@ public partial class CallsViewModel : ViewModelBase
     private Task CallAgainAsync(CallHistoryItemViewModel item) =>
         StartFromConversationAsync(item.ConversationId, item.Title);
 
+    /// <summary>Rejoin an active call after leaving (or answer a still-ringing invite).</summary>
+    [RelayCommand]
+    private async Task ReturnToCallAsync(CallHistoryItemViewModel item)
+    {
+        if (!item.CanReturnToCall) return;
+        ErrorMessage = null;
+        try
+        {
+            _suppressRecoverCallId = null;
+            var join = _context.Realtime.IsConnected
+                ? await _context.Realtime.AnswerCallAsync(item.Id)
+                : await _context.Api.AnswerCallAsync(item.Id);
+            PeerNameHint = item.Title;
+            ActiveJoin = join;
+            ActiveCall = null;
+            IsStageExpanded = true;
+            CancelRingTimeout();
+            await OpenMediaAsync(join);
+            await LoadAsync();
+            NotifyCallChrome();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = Describe.Error(ex);
+        }
+    }
+
     [RelayCommand]
     private async Task EndCallAsync(CallHistoryItemViewModel item)
     {
-        if (!item.IsActive) return;
+        if (!item.CanEndForEveryone) return;
         ErrorMessage = null;
         try
         {

@@ -547,7 +547,16 @@ public class CallTests(ApiFactory api)
             await cam.GetAsync<List<CallDto>>($"/api/orgs/{org.Id}/calls"), c => c.Id == join.CallId);
         Assert.True(stillUp.IsActive);
 
-        // Last remaining participant hangup ends the call.
+        // Left participant can return to the still-active group call.
+        var rejoined = await ben.PostAsync<CallJoinDto>($"/api/calls/{join.CallId}/answer");
+        Assert.Equal(join.CallId, rejoined.CallId);
+        var afterRejoin = Assert.Single(
+            await ana.GetAsync<List<CallDto>>($"/api/orgs/{org.Id}/calls"), c => c.Id == join.CallId);
+        Assert.True(afterRejoin.IsActive);
+        Assert.Contains(afterRejoin.Participants, p => p.UserId == ben.Id && p.Status == CallParticipantStatus.Joined);
+
+        // Last remaining hangups end the call once everyone has left.
+        Assert.Equal(HttpStatusCode.NoContent, (await ben.PostAsync($"/api/calls/{join.CallId}/hangup")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await cam.PostAsync($"/api/calls/{join.CallId}/hangup")).StatusCode);
         var finished = Assert.Single(
             await cam.GetAsync<List<CallDto>>($"/api/orgs/{org.Id}/calls"), c => c.Id == join.CallId);
@@ -975,6 +984,20 @@ public class MeetingTests(ApiFactory api)
         var calendar = await ben.GetAsync<List<MeetingDto>>(
             $"/api/orgs/{org.Id}/calendar?from={Uri.EscapeDataString(starts.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(starts.AddDays(1).ToString("O"))}");
         Assert.Contains(calendar, m => m.Id == meeting.Id);
+
+        // Invitee cannot cancel; host can cancel a scheduled meeting before it starts.
+        await ResponseAssert.ProblemAsync(ben.PostAsync($"/api/meetings/{meeting.Id}/end"), 403, "forbidden");
+        Assert.Equal(HttpStatusCode.NoContent, (await ana.PostAsync($"/api/meetings/{meeting.Id}/end")).StatusCode);
+        var cancelled = Assert.Single(
+            await ana.GetAsync<List<MeetingDto>>(
+                $"/api/orgs/{org.Id}/calendar?from={Uri.EscapeDataString(starts.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(starts.AddDays(1).ToString("O"))}"),
+            m => m.Id == meeting.Id);
+        Assert.False(cancelled.IsActive);
+
+        // Fresh schedule for the rest of the join/lobby flow.
+        meeting = await ana.PostAsync<MeetingDto>(
+            $"/api/orgs/{org.Id}/meetings/schedule",
+            new ScheduleMeetingRequest("Planning 2", "Agenda", starts.AddHours(2), starts.AddHours(3), true, [ben.Id]));
 
         var accepted = await ben.PostAsync<MeetingDto>(
             $"/api/meetings/{meeting.Id}/invite", new RespondInviteRequest(InviteStatus.Accepted));

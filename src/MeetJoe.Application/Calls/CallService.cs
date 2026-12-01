@@ -64,7 +64,11 @@ public sealed class CallService(
 
         var now = time.Now();
         var me = call.Participants.First(p => p.UserId == userId);
-        me.Answer(now);
+        // Ringing → first answer; Left → rejoin a still-active group call.
+        if (me.Status == Domain.CallParticipantStatus.Left)
+            me.Rejoin(now);
+        else
+            me.Answer(now);
         call.MarkConnected(now);
         await db.SaveChangesAsync(ct);
 

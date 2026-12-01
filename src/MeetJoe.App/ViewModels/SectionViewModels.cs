@@ -136,6 +136,8 @@ public partial class MeetingViewModel : ObservableObject
     public string RecurrenceText { get; private set; } = string.Empty;
     public bool HasRecurrence => RecurrenceText.Length > 0;
     public bool HasGuestInvites => GuestInvites.Count > 0;
+    /// <summary>Host can cancel a still-active scheduled/live meeting from Calendar.</summary>
+    public bool CanCancel => IsHostedByMe && IsActive;
     public InviteStatus? MyInviteStatus { get; private set; }
 
     public void Apply(MeetingDto meeting, PeopleStore people)
@@ -1785,6 +1787,38 @@ public partial class CalendarViewModel : ViewModelBase
         if (guest is null || string.IsNullOrWhiteSpace(guest.WebJoinUrl)) return;
         await _context.Platform.CopyTextAsync(guest.WebJoinUrl);
         ScheduleInviteStatus = $"Copied join link for {guest.Email}";
+    }
+
+    [RelayCommand]
+    private async Task CancelMeetingAsync(MeetingViewModel? meeting)
+    {
+        if (meeting is null || !meeting.CanCancel) return;
+        ErrorMessage = null;
+        var confirmed = await _context.Platform.ConfirmAsync(
+            "Cancel meeting?",
+            $"Cancel “{meeting.Title}”? Invitees will no longer be able to join.",
+            "Cancel meeting",
+            "Keep");
+        if (!confirmed) return;
+
+        try
+        {
+            // Host-only end also cancels a scheduled meeting that has not started yet.
+            await _context.Api.EndMeetingAsync(meeting.Id);
+            if (Stage?.Id == meeting.Id)
+            {
+                Stage.Detach();
+                Stage = null;
+                await MeetingMediaParking.ShutdownAsync();
+            }
+
+            ScheduleInviteStatus = "Meeting cancelled.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = Describe.Error(ex);
+        }
     }
 
     [RelayCommand]
