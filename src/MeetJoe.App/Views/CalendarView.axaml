@@ -2,11 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MeetJoe.App.ViewModels"
              xmlns:c="using:MeetJoe.App.Controls"
+             xmlns:contracts="using:MeetJoe.Contracts"
              x:Class="MeetJoe.App.Views.CalendarView"
              x:DataType="vm:CalendarViewModel"
              Background="{StaticResource Brush.Canvas}">
   <Panel>
-    <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsInMeeting}">
+    <Grid RowDefinitions="Auto,*" IsVisible="{Binding !ShowMeetingStage}">
       <Border Classes="stageheader" Padding="12,0">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
           <TextBlock Classes="h1" VerticalAlignment="Center" Text="Calendar"
@@ -127,6 +128,22 @@
                                   CommandParameter="{Binding}" />
                           <TextBlock Classes="muted small" Text="Meeting Ended" VerticalAlignment="Center"
                                      IsVisible="{Binding HasEnded}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4" Margin="0,6,0,0" IsVisible="{Binding HasGuestInvites}">
+                          <TextBlock Classes="muted small" Text="Guest join links (copy to resend)" />
+                          <ItemsControl ItemsSource="{Binding GuestInvites}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="contracts:MeetingGuestLinkDto">
+                                <DockPanel Margin="0,2">
+                                  <Button DockPanel.Dock="Right" Classes="ghost" Content="Copy link"
+                                          Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).CopyGuestLinkCommand}"
+                                          CommandParameter="{Binding}" />
+                                  <TextBlock Classes="muted small" VerticalAlignment="Center"
+                                             Text="{Binding Email}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                </DockPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
                         </StackPanel>
                       </StackPanel>
                     </Border>
@@ -361,19 +378,37 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:MeetingViewModel">
                   <Border BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1" Padding="0,14">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                      <StackPanel Spacing="3" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15"
-                                   MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="muted small" Text="{Binding Summary}" />
+                    <StackPanel Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15"
+                                     MaxLines="1" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="muted small" Text="{Binding Summary}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="secondary" Content="Join" VerticalAlignment="Center"
+                                IsVisible="{Binding CanJoin}"
+                                Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
+                                CommandParameter="{Binding}" />
+                        <TextBlock Grid.Column="1" Classes="muted small" Text="Meeting Ended"
+                                   VerticalAlignment="Center" IsVisible="{Binding HasEnded}" />
+                      </Grid>
+                      <StackPanel Spacing="4" IsVisible="{Binding HasGuestInvites}">
+                        <TextBlock Classes="muted small" Text="Guest join links (copy to resend)" />
+                        <ItemsControl ItemsSource="{Binding GuestInvites}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="contracts:MeetingGuestLinkDto">
+                              <DockPanel Margin="0,2">
+                                <Button DockPanel.Dock="Right" Classes="ghost" Content="Copy link"
+                                        Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).CopyGuestLinkCommand}"
+                                        CommandParameter="{Binding}" />
+                                <TextBlock Classes="muted small" VerticalAlignment="Center"
+                                           Text="{Binding Email}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                              </DockPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                       </StackPanel>
-                      <Button Grid.Column="1" Classes="secondary" Content="Join" VerticalAlignment="Center"
-                              IsVisible="{Binding CanJoin}"
-                              Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).JoinCommand}"
-                              CommandParameter="{Binding}" />
-                      <TextBlock Grid.Column="1" Classes="muted small" Text="Meeting Ended"
-                                 VerticalAlignment="Center" IsVisible="{Binding HasEnded}" />
-                    </Grid>
+                    </StackPanel>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -383,7 +418,7 @@
       </DockPanel>
     </Grid>
 
-    <!-- Meeting stage (and its WebView) is created only while in a meeting — see code-behind. -->
-    <ContentControl x:Name="StageHost" IsVisible="{Binding IsInMeeting}" />
+    <!-- Meeting stage (and its WebView) — hidden when minimized so agenda stays usable. -->
+    <ContentControl x:Name="StageHost" IsVisible="{Binding ShowMeetingStage}" />
   </Panel>
 </UserControl>

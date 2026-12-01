@@ -1256,8 +1256,12 @@ public partial class CallsViewModel : ViewModelBase
         NotifyCallChrome();
         try
         {
-            // End (not hang up) so a recovered orphaned session always clears the server lock.
-            await _context.Api.EndCallAsync(callId.Value);
+            // Leave this participant only — group calls stay active for everyone still joined.
+            // Use EndCallCommand / api end for "end for everyone" (initiator).
+            if (_context.Realtime.IsConnected)
+                await _context.Realtime.HangUpCallAsync(callId.Value);
+            else
+                await _context.Api.HangUpCallAsync(callId.Value);
         }
         catch (Exception ex)
         {

@@ -138,7 +138,8 @@ public partial class ShellViewModel : ViewModelBase
         Calendar.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(CalendarViewModel.IsInMeeting)
-                or nameof(CalendarViewModel.Stage))
+                or nameof(CalendarViewModel.Stage)
+                or nameof(CalendarViewModel.ShowMeetingStage))
             {
                 OnPropertyChanged(nameof(ShowMeetingBanner));
                 OnPropertyChanged(nameof(ShowMeetingPip));
@@ -201,11 +202,11 @@ public partial class ShellViewModel : ViewModelBase
     public bool ShowMeetingBanner =>
         Calendar.IsInMeeting && !ReferenceEquals(Current, Calendar) && !ShowMeetingPip;
 
-    /// <summary>Teams-style floating PiP while browsing other sections during a live meeting.</summary>
+    /// <summary>Teams-style floating PiP while browsing other sections or Calendar minimized.</summary>
     public bool ShowMeetingPip =>
         Calendar.IsInMeeting
         && Calendar.Stage is { IsMediaOpen: true }
-        && !ReferenceEquals(Current, Calendar);
+        && (!ReferenceEquals(Current, Calendar) || Calendar.Stage is { IsStageExpanded: false });
 
     /// <summary>Incoming ring overlay — visible from any section.</summary>
     public bool ShowIncomingCall => Calls.HasIncoming;
@@ -312,7 +313,12 @@ public partial class ShellViewModel : ViewModelBase
     private void OpenMusic() => Navigate(_musicItem);
 
     [RelayCommand]
-    private void ReturnToMeeting() => Navigate(_calendarItem);
+    private void ReturnToMeeting()
+    {
+        if (Calendar.Stage is { IsMediaOpen: true, IsStageExpanded: false })
+            Calendar.Stage.ExpandStageCommand.Execute(null);
+        Navigate(_calendarItem);
+    }
 
     public void ShowCalendar() => Navigate(_calendarItem);
 

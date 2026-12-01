@@ -397,6 +397,11 @@
             <c:Icon Data="{StaticResource Icon.UserPlus}" Size="22" />
           </Button>
           <Button Classes="secondary" Width="52" Height="52" Padding="0" CornerRadius="26"
+                  ToolTip.Tip="Minimize — keep Calendar and MeetJoe visible while you share"
+                  Command="{Binding Stage.MinimizeStageCommand}">
+            <c:Icon Data="{StaticResource Icon.Minimize}" Size="22" />
+          </Button>
+          <Button Classes="secondary" Width="52" Height="52" Padding="0" CornerRadius="26"
                   ToolTip.Tip="End for everyone" Command="{Binding EndCommand}"
                   IsVisible="{Binding Stage.Meeting.IsHostedByMe}">
             <c:Icon Data="{StaticResource Icon.EndCall}" Size="22" />

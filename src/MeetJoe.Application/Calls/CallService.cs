@@ -105,7 +105,9 @@ public sealed class CallService(
 
         var stillJoined = call.Participants.Count(p => p.Status == Domain.CallParticipantStatus.Joined);
         var stillRinging = call.Participants.Any(p => p.Status == Domain.CallParticipantStatus.Ringing);
-        if (userId == call.InitiatorId || stillJoined == 0 || (call.Kind == Domain.CallKind.Direct && !stillRinging && stillJoined <= 1))
+        // Leave only: group calls stay up while anyone is still joined. Direct ends when the
+        // last peer leaves (or the only joined participant hangs up while nobody is ringing).
+        if (stillJoined == 0 || (call.Kind == Domain.CallKind.Direct && !stillRinging && stillJoined <= 1))
             await EndInternalAsync(call, now, ct);
         else
         {
@@ -118,8 +120,8 @@ public sealed class CallService(
     public async Task EndAsync(Guid userId, Guid callId, CancellationToken ct = default)
     {
         var call = await RequireParticipantAsync(userId, callId, ct);
-        if (call.InitiatorId != userId && call.Participants.All(p => p.UserId != userId))
-            throw AppException.Forbidden("Only a participant can end this call.");
+        if (call.InitiatorId != userId)
+            throw AppException.Forbidden("Only the person who started the call can end it for everyone.");
         if (!call.IsActive) return;
         await EndInternalAsync(call, time.Now(), ct);
     }

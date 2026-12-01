@@ -32,6 +32,7 @@ public sealed class MeetingService(
             .Include(m => m.Host)
             .Include(m => m.Participants).ThenInclude(p => p.User)
             .Include(m => m.Invites).ThenInclude(i => i.User)
+            .Include(m => m.GuestInvites)
             .OrderByDescending(m => m.CreatedAt)
             .ToListAsync(ct);
         // Instant rooms and anything currently joined; future-only scheduled items live on the calendar.
@@ -56,6 +57,7 @@ public sealed class MeetingService(
             .Include(m => m.Host)
             .Include(m => m.Participants).ThenInclude(p => p.User)
             .Include(m => m.Invites).ThenInclude(i => i.User)
+            .Include(m => m.GuestInvites)
             .OrderBy(m => m.StartsAt)
             .ToListAsync(ct);
         return meetings.Select(ToDto).ToList();
@@ -653,6 +655,7 @@ public sealed class MeetingService(
             .Include(m => m.Host)
             .Include(m => m.Participants).ThenInclude(p => p.User)
             .Include(m => m.Invites).ThenInclude(i => i.User)
+            .Include(m => m.GuestInvites)
             .FirstAsync(m => m.Id == meetingId, ct);
 
     private async Task NotifyAsync(Guid organizationId, CancellationToken ct) =>
@@ -675,7 +678,7 @@ public sealed class MeetingService(
         await realtime.MeetingUpdatedAsync(recipients, ToDto(meeting), ct);
     }
 
-    private static MeetingDto ToDto(Domain.Meeting meeting) =>
+    private MeetingDto ToDto(Domain.Meeting meeting) =>
         new(meeting.Id,
             meeting.Title,
             meeting.Description,
@@ -714,6 +717,10 @@ public sealed class MeetingService(
                 .Select(g => g.OrderByDescending(p => p.JoinedAt).First())
                 .OrderBy(p => p.User.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .Select(p => new ReadCursorDto(p.UserId, p.User.DisplayName, p.LastReadAt))
+                .ToList(),
+            meeting.GuestInvites
+                .OrderBy(i => i.Email, StringComparer.OrdinalIgnoreCase)
+                .Select(i => new MeetingGuestLinkDto(i.Email, i.DisplayName, _urls.JoinUrl(i.InviteToken)))
                 .ToList());
 
     private static List<string> NormalizeEmails(IReadOnlyList<string>? emails) =>
