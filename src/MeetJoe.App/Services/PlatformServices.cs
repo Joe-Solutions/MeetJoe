@@ -131,6 +131,8 @@ public sealed class AvaloniaPlatformServices : IPlatformServices
     public async Task AlertAsync(string title, string message, string okLabel = "OK")
     {
         var owner = ResolveOwnerWindow();
+        // Single-view iOS/Android hosts have no Window; creating one crashes Avalonia.
+        if (owner is null && AppLayout.IsMobileHost) return;
 
         var dialog = new Window
         {

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Avalonia.Platform;
 
 namespace MeetJoe.App.Services;
@@ -117,13 +116,26 @@ public sealed class CallTonePlayer : ICallTonePlayer
 
     private static async Task PlayOnceAsync(string path, CancellationToken ct)
     {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        // iOS/tvOS also report as Darwin: IsOSPlatform(OSX) is true there. Never Process.Start
+        // afplay (or Linux helpers) inside the mobile sandbox — that aborts the app on call start.
+        if (OperatingSystem.IsIOS()
+            || OperatingSystem.IsAndroid()
+            || OperatingSystem.IsTvOS()
+            || OperatingSystem.IsWatchOS())
+        {
+            await Task.Delay(
+                path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ? 2500 : 2000,
+                ct);
+            return;
+        }
+
+        if (OperatingSystem.IsMacOS())
         {
             await RunAsync("afplay", ["-q", "1", path], ct);
             return;
         }
 
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        if (OperatingSystem.IsWindows())
         {
             if (path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
             {
