@@ -96,6 +96,14 @@ public partial class MeetingStageView : UserControl
         if (e.PropertyName is nameof(MeetingStageViewModel.IsMediaOpen)
             or nameof(MeetingStageViewModel.MediaPageUri))
             SyncMediaHost();
+        else if (e.PropertyName is nameof(MeetingStageViewModel.IsStageExpanded))
+        {
+            // Park LiveKit into the shell PiP so Calendar can stay visible while sharing.
+            if (_stage is { IsStageExpanded: false, IsMediaOpen: true })
+                ParkMediaHost();
+            else if (_stage is { IsStageExpanded: true, IsMediaOpen: true })
+                SyncMediaHost();
+        }
         else if (e.PropertyName is nameof(MeetingStageViewModel.ShowAddPeople)
                  or nameof(MeetingStageViewModel.IsLiveKitSurfaceReady))
             // WKWebView paints above Avalonia; hide it so the invite dialog is not clipped.

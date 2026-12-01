@@ -271,9 +271,14 @@ public record MeetingDto(
     IReadOnlyList<MeetingInviteDto> Invites,
     IReadOnlyList<UserSummaryDto> Lobby,
     IReadOnlyList<Guid> RaisedHands,
-    IReadOnlyList<ReadCursorDto>? ChatReadCursors = null);
+    IReadOnlyList<ReadCursorDto>? ChatReadCursors = null,
+    /// <summary>External guest emails with copyable join links (for resend if email failed).</summary>
+    IReadOnlyList<MeetingGuestLinkDto>? GuestInvites = null);
 
 public record MeetingInviteDto(Guid UserId, string DisplayName, InviteStatus Status);
+
+/// <summary>Host-facing guest invite row with a join URL safe to copy/resend.</summary>
+public record MeetingGuestLinkDto(string Email, string? DisplayName, string WebJoinUrl);
 
 public record CreateMeetingRequest(string Title);
 

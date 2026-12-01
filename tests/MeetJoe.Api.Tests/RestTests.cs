@@ -513,6 +513,48 @@ public class CallTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Leaving_a_group_call_keeps_it_alive_for_everyone_else()
+    {
+        var (org, people) = await api.NewOrganizationAsync("Ana", "Ben", "Cam");
+        var (ana, ben, cam) = (people[0], people[1], people[2]);
+        var conversation = await ana.PostAsync<ConversationDto>(
+            $"/api/orgs/{org.Id}/conversations", new CreateConversationRequest([ben.Id, cam.Id], "Trio"));
+
+        var join = await ana.PostAsync<CallJoinDto>(
+            $"/api/orgs/{org.Id}/calls", new StartCallRequest(conversation.Id));
+        await ben.PostAsync<CallJoinDto>($"/api/calls/{join.CallId}/answer");
+        await cam.PostAsync<CallJoinDto>($"/api/calls/{join.CallId}/answer");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ben.PostAsync($"/api/calls/{join.CallId}/hangup")).StatusCode);
+
+        var stillActive = Assert.Single(
+            await ana.GetAsync<List<CallDto>>($"/api/orgs/{org.Id}/calls"), c => c.Id == join.CallId);
+        Assert.True(stillActive.IsActive);
+        Assert.Contains(stillActive.Participants, p => p.UserId == ana.Id && p.Status == CallParticipantStatus.Joined);
+        Assert.Contains(stillActive.Participants, p => p.UserId == cam.Id && p.Status == CallParticipantStatus.Joined);
+        Assert.Contains(stillActive.Participants, p => p.UserId == ben.Id && p.Status == CallParticipantStatus.Left);
+
+        // Initiator leave also must not kill a group call with others still joined.
+        Assert.Equal(HttpStatusCode.NoContent, (await ana.PostAsync($"/api/calls/{join.CallId}/hangup")).StatusCode);
+        var afterInitiatorLeft = Assert.Single(
+            await cam.GetAsync<List<CallDto>>($"/api/orgs/{org.Id}/calls"), c => c.Id == join.CallId);
+        Assert.True(afterInitiatorLeft.IsActive);
+        Assert.Contains(afterInitiatorLeft.Participants, p => p.UserId == cam.Id && p.Status == CallParticipantStatus.Joined);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await cam.PostAsync($"/api/calls/{join.CallId}/end")).StatusCode);
+        // Cam was not the initiator — end-for-everyone is initiator-only.
+        var stillUp = Assert.Single(
+            await cam.GetAsync<List<CallDto>>($"/api/orgs/{org.Id}/calls"), c => c.Id == join.CallId);
+        Assert.True(stillUp.IsActive);
+
+        // Last remaining participant hangup ends the call.
+        Assert.Equal(HttpStatusCode.NoContent, (await cam.PostAsync($"/api/calls/{join.CallId}/hangup")).StatusCode);
+        var finished = Assert.Single(
+            await cam.GetAsync<List<CallDto>>($"/api/orgs/{org.Id}/calls"), c => c.Id == join.CallId);
+        Assert.False(finished.IsActive);
+    }
+
+    [Fact]
     public async Task Hanging_up_before_answer_creates_a_missed_call_activity()
     {
         var (org, people) = await api.NewOrganizationAsync("Ana", "Ben");
@@ -972,17 +1014,12 @@ public class MeetingTests(ApiFactory api)
                 "EOG Demo", "Agenda", starts, starts.AddHours(1), true, null, RecurrenceKind.None, null,
                 ["paul@example.com"]));
 
-        await ana.PostAsync<MeetingJoinDto>($"/api/meetings/{meeting.Id}/join");
+        var guestLink = Assert.Single(meeting.GuestInvites ?? []);
+        Assert.Equal("paul@example.com", guestLink.Email);
+        Assert.Contains("/join/?token=", guestLink.WebJoinUrl);
+        var inviteToken = guestLink.WebJoinUrl.Split("token=", 2)[^1];
 
-        string inviteToken;
-        await using (var scope = api.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            inviteToken = await db.MeetingGuestInvites
-                .Where(i => i.MeetingId == meeting.Id)
-                .Select(i => i.InviteToken)
-                .SingleAsync();
-        }
+        await ana.PostAsync<MeetingJoinDto>($"/api/meetings/{meeting.Id}/join");
 
         var guestClient = api.CreateClient();
         var joinResponse = await guestClient.PostAsJsonAsync(

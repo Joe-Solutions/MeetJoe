@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -127,12 +128,14 @@ public partial class MeetingViewModel : ObservableObject
     public IReadOnlyList<PersonViewModel> Participants { get; private set; } = [];
     public IReadOnlyList<PersonViewModel> Lobby { get; private set; } = [];
     public IReadOnlyList<MeetingInviteDto> Invites { get; private set; } = [];
+    public IReadOnlyList<MeetingGuestLinkDto> GuestInvites { get; private set; } = [];
     public IReadOnlyList<Guid> RaisedHands { get; private set; } = [];
     public IReadOnlyList<ReadCursorDto> ChatReadCursors { get; private set; } = [];
     public string Summary { get; private set; } = string.Empty;
     public string WhenText { get; private set; } = string.Empty;
     public string RecurrenceText { get; private set; } = string.Empty;
     public bool HasRecurrence => RecurrenceText.Length > 0;
+    public bool HasGuestInvites => GuestInvites.Count > 0;
     public InviteStatus? MyInviteStatus { get; private set; }
 
     public void Apply(MeetingDto meeting, PeopleStore people)
@@ -153,6 +156,7 @@ public partial class MeetingViewModel : ObservableObject
         Participants = meeting.Participants.Select(people.Get).ToList();
         Lobby = meeting.Lobby.Select(people.Get).ToList();
         Invites = meeting.Invites;
+        GuestInvites = meeting.GuestInvites ?? [];
         RaisedHands = meeting.RaisedHands;
         ChatReadCursors = meeting.ChatReadCursors ?? [];
         MyInviteStatus = HasEnded
@@ -229,6 +233,9 @@ public partial class MeetingStageViewModel : ViewModelBase
     private bool _showAddPeople;
     [ObservableProperty] private string? _addPeopleStatus;
     [ObservableProperty] private bool _isMediaOpen;
+
+    /// <summary>Full meeting chrome vs minimized PiP so Calendar stays usable while sharing.</summary>
+    [ObservableProperty] private bool _isStageExpanded = true;
 
     [ObservableProperty] private bool _isCameraOn = true;
     [ObservableProperty] private bool _isMicOn = true;
@@ -405,10 +412,28 @@ public partial class MeetingStageViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void OpenMedia() => IsMediaOpen = !InLobby;
+    private void OpenMedia()
+    {
+        IsMediaOpen = !InLobby;
+        if (IsMediaOpen) IsStageExpanded = true;
+    }
 
     [RelayCommand]
     private void CloseMedia() => IsMediaOpen = false;
+
+    [RelayCommand]
+    private void MinimizeStage()
+    {
+        if (!IsMediaOpen) return;
+        IsStageExpanded = false;
+    }
+
+    [RelayCommand]
+    private void ExpandStage()
+    {
+        if (!IsMediaOpen) return;
+        IsStageExpanded = true;
+    }
 
     [RelayCommand]
     private async Task RaiseHandAsync()
@@ -1329,12 +1354,30 @@ public partial class CalendarViewModel : ViewModelBase
     private DateTime _displayMonth;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsInMeeting))]
+    [NotifyPropertyChangedFor(nameof(IsInMeeting), nameof(ShowMeetingStage))]
     private MeetingStageViewModel? _stage;
 
     public bool IsEmpty => !IsLoading && Meetings.Count == 0 && Upcoming.Count == 0;
     public bool IsInMeeting => Stage is not null;
+    /// <summary>Immersive meeting UI; false when minimized so Calendar agenda stays visible.</summary>
+    public bool ShowMeetingStage => Stage is { IsStageExpanded: true };
     public bool HasSelectedDayMeetings => SelectedDayMeetings.Count > 0;
+
+    partial void OnStageChanged(MeetingStageViewModel? oldValue, MeetingStageViewModel? newValue)
+    {
+        if (oldValue is not null)
+            oldValue.PropertyChanged -= OnStageChromeChanged;
+        if (newValue is not null)
+            newValue.PropertyChanged += OnStageChromeChanged;
+        OnPropertyChanged(nameof(ShowMeetingStage));
+    }
+
+    private void OnStageChromeChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MeetingStageViewModel.IsStageExpanded)
+            or nameof(MeetingStageViewModel.IsMediaOpen))
+            OnPropertyChanged(nameof(ShowMeetingStage));
+    }
     public bool ShowRecurrenceUntil => ScheduleRecurrence.Kind != RecurrenceKind.None;
     public bool HasScheduleInvitees => ScheduleInvitees.Count > 0 || ScheduleGuestEmails.Count > 0;
     public bool HasScheduleInviteSuggestions => ScheduleInviteSuggestions.Count > 0;
@@ -1726,11 +1769,22 @@ public partial class CalendarViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasScheduleInvitees));
             RefreshScheduleInviteSuggestions();
             await LoadAsync();
+            ScheduleInviteStatus = inviteEmails.Count > 0
+                ? "Scheduled. Guest join links are on the meeting card — copy to resend if email failed."
+                : "Scheduled.";
         }
         catch (Exception ex)
         {
             ErrorMessage = Describe.Error(ex);
         }
+    }
+
+    [RelayCommand]
+    private async Task CopyGuestLinkAsync(MeetingGuestLinkDto? guest)
+    {
+        if (guest is null || string.IsNullOrWhiteSpace(guest.WebJoinUrl)) return;
+        await _context.Platform.CopyTextAsync(guest.WebJoinUrl);
+        ScheduleInviteStatus = $"Copied join link for {guest.Email}";
     }
 
     [RelayCommand]
