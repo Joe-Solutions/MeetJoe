@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace MeetJoe.App.Services;
@@ -55,11 +54,12 @@ public sealed class OsNotificationService : IOsNotificationService
         {
             try
             {
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                // IsOSPlatform(OSX) is also true on iOS (Darwin) — use IsMacOS for desktop only.
+                if (OperatingSystem.IsMacOS())
                     ShowMac(title, body, actionUri);
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                else if (OperatingSystem.IsWindows())
                     ShowWindows(title, body, actionUri, actionLabel);
-                else
+                else if (!OperatingSystem.IsIOS() && !OperatingSystem.IsAndroid())
                     ShowLinux(title, body);
             }
             catch

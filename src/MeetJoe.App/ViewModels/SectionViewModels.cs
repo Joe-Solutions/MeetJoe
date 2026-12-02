@@ -1334,12 +1334,14 @@ public partial class CalendarViewModel : ViewModelBase
     [ObservableProperty] private string _newMeetingTitle = string.Empty;
     [ObservableProperty] private string _scheduleTitle = string.Empty;
     [ObservableProperty] private string _scheduleDescription = string.Empty;
-    [ObservableProperty] private string _scheduleStartsAtText = DateTimeOffset.Now.AddHours(1).ToString("yyyy-MM-dd HH:mm");
+    /// <summary>Local start time for the day selected on the calendar (12-hour roller in the view).</summary>
+    [ObservableProperty] private TimeSpan? _scheduleStartTime = DefaultScheduleTime();
     [ObservableProperty] private bool _scheduleLobbyEnabled;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowRecurrenceUntil))]
     private RecurrenceOption _scheduleRecurrence = null!;
-    [ObservableProperty] private string _scheduleRecurrenceUntilText = string.Empty;
+    /// <summary>Last calendar day of a repeating series. Time of day follows the start time.</summary>
+    [ObservableProperty] private DateTimeOffset? _scheduleRecurrenceUntil;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasScheduleInviteSuggestions))]
     private string _scheduleInviteEmail = string.Empty;
@@ -1490,15 +1492,9 @@ public partial class CalendarViewModel : ViewModelBase
     {
         if (value is null) return;
 
-        var day = DateOnly.FromDateTime(value.Value);
-        var time = TimeOnly.FromDateTime(DateTimeOffset.Now.AddHours(1).LocalDateTime);
-        if (DateTimeOffset.TryParse(ScheduleStartsAtText, out var current))
-            time = TimeOnly.FromDateTime(current.LocalDateTime);
-
-        var local = day.ToDateTime(time);
-        var offset = TimeZoneInfo.Local.GetUtcOffset(local);
-        ScheduleStartsAtText = local.ToString("yyyy-MM-dd HH:mm");
-        SelectedDay = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), offset);
+        var day = value.Value.Date;
+        var offset = TimeZoneInfo.Local.GetUtcOffset(day);
+        SelectedDay = new DateTimeOffset(day, offset);
         SelectedDayLabel = SelectedDay.ToLocalTime().ToString("dddd, d MMMM");
         OnPropertyChanged(nameof(SelectedDayMeetingsHeading));
         RebuildMonthGrid();
@@ -1577,21 +1573,41 @@ public partial class CalendarViewModel : ViewModelBase
         }
     }
 
+    private static TimeSpan DefaultScheduleTime()
+    {
+        var local = DateTime.Now.AddHours(1);
+        var minutes = ((local.Minute + 4) / 5) * 5;
+        return new DateTime(local.Year, local.Month, local.Day, local.Hour, 0, 0).AddMinutes(minutes).TimeOfDay;
+    }
+
+    private bool TryBuildStartsAt(out DateTimeOffset startsAt)
+    {
+        startsAt = default;
+        if (ScheduleStartTime is not { } time || time < TimeSpan.Zero || time >= TimeSpan.FromDays(1))
+            return false;
+
+        var day = (ScheduleSelectedDate ?? DateTime.Today).Date;
+        var local = day + time;
+        startsAt = new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+        return true;
+    }
+
     partial void OnScheduleRecurrenceChanged(RecurrenceOption value)
     {
         if (value.Kind == RecurrenceKind.None)
         {
-            ScheduleRecurrenceUntilText = string.Empty;
+            ScheduleRecurrenceUntil = null;
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(ScheduleRecurrenceUntilText)) return;
-        if (!DateTimeOffset.TryParse(ScheduleStartsAtText, out var startsAt))
+        if (ScheduleRecurrenceUntil is not null) return;
+        if (!TryBuildStartsAt(out var startsAt))
             startsAt = DateTimeOffset.Now.AddHours(1);
         var until = value.Kind == RecurrenceKind.Daily
             ? startsAt.AddDays(14)
             : startsAt.AddDays(56);
-        ScheduleRecurrenceUntilText = until.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        var local = until.ToLocalTime();
+        ScheduleRecurrenceUntil = new DateTimeOffset(local.Date, local.Offset);
     }
 
     partial void OnScheduleInviteEmailChanged(string value) => RefreshScheduleInviteSuggestions();
@@ -1720,8 +1736,8 @@ public partial class CalendarViewModel : ViewModelBase
         {
             if (string.IsNullOrWhiteSpace(ScheduleTitle))
                 throw new ApiException("Enter a meeting title.");
-            if (!DateTimeOffset.TryParse(ScheduleStartsAtText, out var startsAt))
-                throw new ApiException("Enter a valid start time, e.g. 2026-11-24 15:00.");
+            if (!TryBuildStartsAt(out var startsAt))
+                throw new ApiException("Pick a start time.");
 
             // If they typed an email but forgot Add, include it when it uniquely resolves.
             if (!string.IsNullOrWhiteSpace(ScheduleInviteEmail) && !TryAddScheduleInvite())
@@ -1729,16 +1745,15 @@ public partial class CalendarViewModel : ViewModelBase
 
             DateTimeOffset? recurrenceUntil = null;
             var recurrence = ScheduleRecurrence.Kind;
-            if (recurrence != RecurrenceKind.None)
+            if (recurrence != RecurrenceKind.None && ScheduleRecurrenceUntil is { } untilPick)
             {
-                if (!string.IsNullOrWhiteSpace(ScheduleRecurrenceUntilText))
-                {
-                    if (!DateTimeOffset.TryParse(ScheduleRecurrenceUntilText, out var until))
-                        throw new ApiException("Enter a valid repeat-until time, e.g. 2026-12-31 17:00.");
-                    if (until < startsAt)
-                        throw new ApiException("Repeat until must be after the meeting start time.");
-                    recurrenceUntil = until;
-                }
+                var untilLocal = untilPick.ToOffset(TimeZoneInfo.Local.GetUtcOffset(untilPick)).Date
+                    + startsAt.ToLocalTime().TimeOfDay;
+                var untilOffset = TimeZoneInfo.Local.GetUtcOffset(untilLocal);
+                var until = new DateTimeOffset(untilLocal, untilOffset);
+                if (until < startsAt)
+                    throw new ApiException("Repeat until must be on or after the meeting start.");
+                recurrenceUntil = until;
             }
 
             var invitees = ScheduleInvitees.Select(p => p.Id).ToList();
@@ -1764,7 +1779,7 @@ public partial class CalendarViewModel : ViewModelBase
             ScheduleDescription = string.Empty;
             ScheduleLobbyEnabled = false;
             ScheduleRecurrence = RecurrenceOptions[0];
-            ScheduleRecurrenceUntilText = string.Empty;
+            ScheduleRecurrenceUntil = null;
             ScheduleInviteEmail = string.Empty;
             ScheduleInvitees.Clear();
             ScheduleGuestEmails.Clear();

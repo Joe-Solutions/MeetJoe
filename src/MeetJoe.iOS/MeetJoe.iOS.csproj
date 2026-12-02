@@ -10,7 +10,7 @@
     <ApplicationId>com.joesolutions.meetjoe</ApplicationId>
     <ApplicationTitle>MeetJoe</ApplicationTitle>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
-    <ApplicationVersion>11</ApplicationVersion>
+    <ApplicationVersion>15</ApplicationVersion>
     <RootNamespace>MeetJoe.iOS</RootNamespace>
     <AssemblyName>MeetJoe</AssemblyName>
     <!-- Xcode 26.6 vs workload “requires 26.0” major.minor check; allow newer Xcode locally. -->
@@ -36,5 +36,10 @@
     <TrimmerRootAssembly Include="Avalonia.Controls" />
     <TrimmerRootAssembly Include="Avalonia.Base" />
     <TrimmerRootAssembly Include="Avalonia.Markup.Xaml" />
+    <!-- Keep WebView AOT modules in sync with RegisterServices / UseIosWebView (launch abort if drifted). -->
+    <TrimmerRootAssembly Include="WebView.Avalonia" />
+    <TrimmerRootAssembly Include="Avalonia.WebView.iOS" />
+    <TrimmerRootAssembly Include="Avalonia.WebView" />
+    <TrimmerRootAssembly Include="AvaloniaWebView.Shared" />
   </ItemGroup>
 </Project>

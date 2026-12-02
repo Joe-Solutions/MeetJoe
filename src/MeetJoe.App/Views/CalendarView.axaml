@@ -256,13 +256,19 @@
 
             <TextBlock Classes="h2" Text="Schedule" />
             <TextBlock Classes="muted" Margin="0,4,0,12" TextWrapping="Wrap"
-                       Text="Pick a date on the calendar, set a time, choose how often it repeats, and invite people by email." />
+                       Text="Pick a date on the calendar, roll a time, choose how often it repeats, and invite people by email." />
             <StackPanel Spacing="8">
               <TextBox Text="{Binding ScheduleTitle}" Watermark="Meeting title" />
               <TextBox Text="{Binding ScheduleDescription}" Watermark="Description (optional)"
                        AcceptsReturn="True" Height="64" TextWrapping="Wrap" />
-              <TextBox Text="{Binding ScheduleStartsAtText}" Watermark="Starts at (yyyy-MM-dd HH:mm)"
-                       ToolTip.Tip="Date updates when you pick a day on the calendar" />
+              <TextBlock Classes="muted small" Text="Time" Margin="0,4,0,0" />
+              <TimePicker SelectedTime="{Binding ScheduleStartTime}"
+                          ClockIdentifier="12HourClock"
+                          MinuteIncrement="1"
+                          HorizontalAlignment="Left"
+                          MinWidth="220"
+                          MinHeight="44"
+                          ToolTip.Tip="Uses the day selected on the calendar" />
               <DockPanel>
                 <TextBlock DockPanel.Dock="Left" Classes="muted" VerticalAlignment="Center"
                            Margin="0,0,12,0" Text="Repeats" MinWidth="56" />
@@ -276,10 +282,14 @@
                   </ComboBox.ItemTemplate>
                 </ComboBox>
               </DockPanel>
-              <TextBox IsVisible="{Binding ShowRecurrenceUntil}"
-                       Text="{Binding ScheduleRecurrenceUntilText}"
-                       Watermark="Repeat until (yyyy-MM-dd HH:mm)"
-                       ToolTip.Tip="Optional end of the series. Leave blank to create the next few occurrences." />
+              <TextBlock Classes="muted small" Text="Repeat until" Margin="0,4,0,0"
+                         IsVisible="{Binding ShowRecurrenceUntil}" />
+              <DatePicker IsVisible="{Binding ShowRecurrenceUntil}"
+                          SelectedDate="{Binding ScheduleRecurrenceUntil}"
+                          HorizontalAlignment="Left"
+                          MinWidth="220"
+                          MinHeight="44"
+                          ToolTip.Tip="Last day of the series. Uses the same start time." />
               <CheckBox IsChecked="{Binding ScheduleLobbyEnabled}" Content="Enable lobby" />
 
               <TextBlock Classes="muted small" Text="Invite people (org members or guest emails)" Margin="0,4,0,0" />

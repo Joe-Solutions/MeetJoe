@@ -337,6 +337,24 @@ public class CalendarViewModelTests
     }
 
     [Fact]
+    public async Task Scheduling_uses_the_calendar_day_and_the_picked_clock_time()
+    {
+        var calendar = new CalendarViewModel(_world.NewSession());
+        var day = new DateTime(2026, 12, 15);
+        calendar.ScheduleSelectedDate = day;
+        calendar.ScheduleStartTime = new TimeSpan(15, 30, 0);
+        calendar.ScheduleTitle = "Planning";
+
+        await calendar.ScheduleCommand.ExecuteAsync(null);
+
+        var saved = _world.Api.Meetings.Single(m => m.Title == "Planning");
+        var local = saved.StartsAt.ToLocalTime();
+        Assert.Equal(day, local.DateTime.Date);
+        Assert.Equal(new TimeSpan(15, 30, 0), local.TimeOfDay);
+        Assert.Null(calendar.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Leaving_returns_to_the_meeting_list()
     {
         var calendar = new CalendarViewModel(_world.NewSession());
