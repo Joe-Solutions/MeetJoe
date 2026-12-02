@@ -29,6 +29,37 @@ public class ChatViewModelTests
     }
 
     [Fact]
+    public async Task Open_group_chat_shows_the_ongoing_call_time_and_a_join_button()
+    {
+        var session = _world.NewSession();
+        var chat = new ChatViewModel(session);
+        await chat.LoadAsync();
+
+        var started = new DateTimeOffset(2026, 12, 2, 8, 36, 0, TimeSpan.Zero);
+        var call = new CallDto(
+            Guid.NewGuid(), _world.LaunchGroup.Id, CallKind.Group, _world.Ben,
+            started, started, null, true,
+            [
+                new CallParticipantDto(_world.Ben.Id, _world.Ben.DisplayName, CallParticipantStatus.Joined),
+                new CallParticipantDto(_world.Ana.Id, _world.Ana.DisplayName, CallParticipantStatus.Ringing),
+            ]);
+        var item = new CallHistoryItemViewModel(call, session.People);
+        chat.OngoingCallLookup = id => id == _world.LaunchGroup.Id ? item : null;
+        chat.IsInLocalCall = _ => false;
+
+        chat.Selected = Find(chat, _world.LaunchGroup);
+
+        Assert.True(chat.ShowOngoingCall);
+        Assert.Equal($"Started {item.StartedClockText}", chat.OngoingCallTimeText);
+        Assert.Equal("Join", chat.OngoingCallJoinLabel);
+        Assert.Equal(item.StartedClockText, Find(chat, _world.LaunchGroup).OngoingCallClock);
+
+        chat.IsInLocalCall = id => id == call.Id;
+        chat.RefreshCallAction();
+        Assert.Equal("Return", chat.OngoingCallJoinLabel);
+    }
+
+    [Fact]
     public async Task Opening_a_conversation_shows_its_messages_and_marks_it_read()
     {
         var chat = await LoadedChatAsync();

@@ -76,6 +76,7 @@ public partial class CallHistoryItemViewModel : ObservableObject
             ? Peer.DisplayName
             : $"Group call ({call.Participants.Count})";
         TimeText = Describe.Time(call.CreatedAt);
+        StartedClockText = (call.ConnectedAt ?? call.CreatedAt).ToLocalTime().ToString("h:mm tt");
         (StatusText, StatusKind) = DescribeStatus(call, people.MyId);
     }
 
@@ -94,6 +95,8 @@ public partial class CallHistoryItemViewModel : ObservableObject
     public string Title { get; }
     public string StatusText { get; }
     public string TimeText { get; }
+    /// <summary>Local clock when the call connected, or when it was started.</summary>
+    public string StartedClockText { get; }
     public CallHistoryStatusKind StatusKind { get; }
 
     public bool IsMissedStatus => StatusKind == CallHistoryStatusKind.Missed;
@@ -472,6 +475,10 @@ public partial class CallsViewModel : ViewModelBase
         return me?.Status is CallParticipantStatus.Joined or CallParticipantStatus.Ringing;
     }
 
+    /// <summary>Any still-active call on this chat, including one this user has not answered.</summary>
+    public CallHistoryItemViewModel? FindOngoingCall(Guid conversationId) =>
+        History.FirstOrDefault(h => h.ConversationId == conversationId && h.IsActive);
+
     /// <summary>Active call on this chat to return to when the user is not in a local media session.</summary>
     public CallHistoryItemViewModel? FindReturnableCall(Guid conversationId)
     {
@@ -542,6 +549,13 @@ public partial class CallsViewModel : ViewModelBase
     private async Task ReturnToCallAsync(CallHistoryItemViewModel? item)
     {
         if (item is null) return;
+        await JoinFromChatAsync(item);
+    }
+
+    /// <summary>Join an active call from the chat banner, or expand it if this device is already in it.</summary>
+    public async Task JoinFromChatAsync(CallHistoryItemViewModel? item)
+    {
+        if (item is null || !item.IsActive) return;
         if (ActiveJoin?.CallId == item.Id)
         {
             IsStageExpanded = true;
@@ -549,7 +563,11 @@ public partial class CallsViewModel : ViewModelBase
             return;
         }
 
-        if (!item.CanReturnToCall && item.MyStatus != CallParticipantStatus.Joined) return;
+        if (item.MyStatus is CallParticipantStatus.Declined or CallParticipantStatus.Missed)
+        {
+            ErrorMessage = "This call is still going, and this invite is already closed. Start a new call when it ends.";
+            return;
+        }
         ErrorMessage = null;
         try
         {
@@ -582,12 +600,10 @@ public partial class CallsViewModel : ViewModelBase
             return;
         }
 
-        var returnable = FindReturnableCall(conversationId)
-                         ?? History.FirstOrDefault(h =>
-                             h.ConversationId == conversationId && h.IsActive && h.CanReturnToCall);
-        if (returnable is not null)
+        var ongoing = FindOngoingCall(conversationId);
+        if (ongoing is not null)
         {
-            await ReturnToCallAsync(returnable);
+            await JoinFromChatAsync(ongoing);
             return;
         }
 
