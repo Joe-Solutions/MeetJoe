@@ -498,32 +498,42 @@ public sealed class InAppMediaHost : Panel
 
     private async void OnNavigationCompleted()
     {
-        _pageReady = true;
-        // Uncover immediately so getUserMedia is not blocked by Avalonia tiles on macOS.
-        Dispatcher.UIThread.Post(() => MediaReady?.Invoke());
-
-        await Task.Delay(500);
-        if (_preferredMediaScript is { } preferred)
-        {
-            _preferredMediaScript = null;
-            try { await _webView!.ExecuteScriptAsync(preferred); }
-            catch { /* page may still be connecting */ }
-        }
-
-        if (_pendingScript is { } pending)
-        {
-            _pendingScript = null;
-            try { await _webView!.ExecuteScriptAsync(pending); }
-            catch { /* page may still be connecting */ }
-        }
-
-        await PushMediaStateAsync();
         try
         {
-            await _webView!.ExecuteScriptAsync(
-                "(async function(){ try { if (window.meetjoeEnsureAudio) await window.meetjoeEnsureAudio(); } catch(e){} })()");
+            _pageReady = true;
+            // Uncover immediately so getUserMedia is not blocked by Avalonia tiles on macOS.
+            Dispatcher.UIThread.Post(() => MediaReady?.Invoke());
+
+            await Task.Delay(500);
+            var web = _webView;
+            if (web is null) return;
+
+            if (_preferredMediaScript is { } preferred)
+            {
+                _preferredMediaScript = null;
+                try { await web.ExecuteScriptAsync(preferred); }
+                catch { /* page may still be connecting */ }
+            }
+
+            if (_pendingScript is { } pending)
+            {
+                _pendingScript = null;
+                try { await web.ExecuteScriptAsync(pending); }
+                catch { /* page may still be connecting */ }
+            }
+
+            await PushMediaStateAsync();
+            try
+            {
+                await web.ExecuteScriptAsync(
+                    "(async function(){ try { if (window.meetjoeEnsureAudio) await window.meetjoeEnsureAudio(); } catch(e){} })()");
+            }
+            catch { /* ignore */ }
         }
-        catch { /* ignore */ }
+        catch
+        {
+            // Never let an unhandled exception escape an async void callback.
+        }
     }
 
     private void OnMediaMessage(string raw)

@@ -49,6 +49,8 @@ public sealed class AvaloniaPlatformServices : IPlatformServices
         if (TopLevelAccessor() is { Launcher: { } launcher })
             return launcher.LaunchUriAsync(uri);
 
+        if (AppLayout.IsMobileHost) return Task.CompletedTask;
+
         Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         return Task.CompletedTask;
     }

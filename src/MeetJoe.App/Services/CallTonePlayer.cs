@@ -50,6 +50,13 @@ public sealed class CallTonePlayer : ICallTonePlayer
 
     private void Start(ToneKind kind)
     {
+        // Mobile hosts don't spawn desktop audio helpers — skip temp file extraction & loop entirely.
+        if (OperatingSystem.IsIOS()
+            || OperatingSystem.IsAndroid()
+            || OperatingSystem.IsTvOS()
+            || OperatingSystem.IsWatchOS())
+            return;
+
         lock (_gate)
         {
             if (_playing == kind) return;

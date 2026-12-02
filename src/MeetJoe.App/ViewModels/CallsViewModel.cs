@@ -956,15 +956,21 @@ public partial class CallsViewModel : ViewModelBase
                     await _context.Platform.AlertAsync(
                         "Camera access needed",
                         "MeetJoe is not allowed to use your camera, so video cannot turn on.\n\n1. Open System Settings → Privacy & Security → Camera\n2. Turn on MeetJoe\n3. Leave this call and join again.\n\nTip: launch MeetJoe.app (not a raw binary) so macOS can show the camera permission dialog.");
-                    try { await _context.Platform.OpenUriAsync(new Uri("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")); }
-                    catch { /* best-effort */ }
+                    if (!AppLayout.IsMobileHost)
+                    {
+                        try { await _context.Platform.OpenUriAsync(new Uri("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")); }
+                        catch { /* best-effort */ }
+                    }
                     break;
                 case "share":
                     await _context.Platform.AlertAsync(
                         "Screen sharing needed",
                         "MeetJoe could not share your screen.\n\n1. Open System Settings → Privacy & Security → Screen Recording\n2. Turn on MeetJoe\n3. Try Share screen again.\n\nTip: launch MeetJoe.app (not a raw binary) so macOS can show the screen-recording permission dialog.");
-                    try { await _context.Platform.OpenUriAsync(new Uri("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")); }
-                    catch { /* best-effort */ }
+                    if (!AppLayout.IsMobileHost)
+                    {
+                        try { await _context.Platform.OpenUriAsync(new Uri("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")); }
+                        catch { /* best-effort */ }
+                    }
                     break;
                 default:
                     await _context.Platform.AlertAsync(
