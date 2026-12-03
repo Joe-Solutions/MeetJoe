@@ -276,13 +276,15 @@ public partial class CallsViewModel : ViewModelBase
     public Func<Task>? ToggleMicHandler { get; set; }
     public Func<Task>? ToggleScreenShareHandler { get; set; }
     public Func<string, string, string, Task<bool>>? StartRecordingHandler { get; set; }
-    public Func<Task<Guid?>>? StopRecordingHandler { get; set; }
+    public Func<Task<IReadOnlyList<Guid>>>? StopRecordingHandler { get; set; }
+    /// <summary>Pass the recording to someone still in the call when this device leaves.</summary>
+    public Func<Task<bool>>? HandoffRecordingHandler { get; set; }
 
-    /// <summary>Only the call initiator can record.</summary>
+    /// <summary>The initiator can start a recording. Whoever is capturing can stop it.</summary>
     public bool CanRecord =>
         HasMedia
-        && ActiveCall is { } call
-        && call.Initiator.Id == _context.People.MyId;
+        && ActiveCall is not null
+        && (IsRecording || ActiveCall.Initiator.Id == _context.People.MyId);
 
     /// <summary>Raised so the call stage can scroll chat to the latest bubble (own send / open chat).</summary>
     public event Action? ChatFollowRequested;
@@ -489,6 +491,15 @@ public partial class CallsViewModel : ViewModelBase
             && h.MyStatus is CallParticipantStatus.Left or CallParticipantStatus.Joined);
     }
 
+    /// <summary>Post the recording, then drop local call chrome. Used when the call ends for everyone.</summary>
+    private async Task FinishCallAfterRecordingAsync()
+    {
+        try { await FinalizeRecordingAsync(); }
+        catch { /* still leave the ended call */ }
+        ClearCallSession(keepPeerName: false);
+        NotifyCallChrome();
+    }
+
     private void ClearCallSession(bool keepPeerName)
     {
         CancelRingTimeout();
@@ -517,6 +528,7 @@ public partial class CallsViewModel : ViewModelBase
         ToggleScreenShareHandler = null;
         StartRecordingHandler = null;
         StopRecordingHandler = null;
+        HandoffRecordingHandler = null;
         if (!keepPeerName) PeerNameHint = "Call";
     }
 
@@ -617,6 +629,11 @@ public partial class CallsViewModel : ViewModelBase
         ErrorMessage = null;
         try
         {
+            if (ActiveJoin?.CallId == item.Id || ActiveCall?.Id == item.Id)
+            {
+                try { await FinalizeRecordingAsync(); }
+                catch { /* still end the call */ }
+            }
             await _context.Api.EndCallAsync(item.Id);
             if (ActiveJoin?.CallId == item.Id || ActiveCall?.Id == item.Id)
             {
@@ -715,22 +732,22 @@ public partial class CallsViewModel : ViewModelBase
         // completed the wait handle.
         if (!IsRecording) return;
         var conversationId = ActiveCall?.ConversationId;
-        Guid? fileId = null;
+        IReadOnlyList<Guid> fileIds = [];
         try
         {
             if (StopRecordingHandler is not null)
-                fileId = await StopRecordingHandler.Invoke();
+                fileIds = await StopRecordingHandler.Invoke();
         }
         catch
         {
-            fileId = null;
+            fileIds = [];
         }
 
         IsRecording = false;
         StopRecordingUiTimer();
         ToggleRecordingCommand.NotifyCanExecuteChanged();
 
-        if (fileId is not { } id || conversationId is not { } convId)
+        if (fileIds.Count == 0 || conversationId is not { } convId)
         {
             RecordingNotice = "Recording stopped — file was not saved.";
             return;
@@ -739,7 +756,7 @@ public partial class CallsViewModel : ViewModelBase
         try
         {
             await _context.Api.SendMessageAsync(
-                new SendMessageRequest(convId, null, "Recording saved", [id], null, null));
+                new SendMessageRequest(convId, null, "Recording saved", fileIds, null, null));
             RecordingNotice = "Recording saved to this chat and Files.";
             RequestChatFollow();
         }
@@ -750,7 +767,18 @@ public partial class CallsViewModel : ViewModelBase
         }
     }
 
-    private async Task BeginRecordingAsync()
+    /// <summary>Another participant left while recording. This device keeps capturing the same call.</summary>
+    public async Task ContinueRecordingAsync(long startedAtUnixMs)
+    {
+        if (IsRecording || ActiveCall is null) return;
+        await BeginRecordingAsync(continuing: true);
+        if (!IsRecording) return;
+        if (startedAtUnixMs > 0)
+            StartRecordingUiTimer(DateTimeOffset.FromUnixTimeMilliseconds(startedAtUnixMs));
+        RecordingNotice = "Recording continues — it will be posted in this chat when it stops.";
+    }
+
+    private async Task BeginRecordingAsync(bool continuing = false)
     {
         if (StartRecordingHandler is null || ActiveCall is null) return;
         try
@@ -766,9 +794,13 @@ public partial class CallsViewModel : ViewModelBase
             var fileName = $"call-{stamp}.webm";
             var started = await StartRecordingHandler.Invoke(uploadUrl, token, fileName);
             IsRecording = started;
-            if (started)
+            if (started && !continuing)
             {
                 RecordingNotice = "Recording started — participants notified";
+                StartRecordingUiTimer(DateTimeOffset.Now);
+            }
+            else if (started)
+            {
                 StartRecordingUiTimer(DateTimeOffset.Now);
             }
         }
@@ -849,6 +881,8 @@ public partial class CallsViewModel : ViewModelBase
         if (!value && !IsRoomBeingRecorded)
             StopRecordingUiTimer();
         OnPropertyChanged(nameof(ShowRecordingIndicator));
+        OnPropertyChanged(nameof(CanRecord));
+        ToggleRecordingCommand.NotifyCanExecuteChanged();
     }
 
     public void ApplySessionStart(long startedAtUnixMs)
@@ -1361,7 +1395,21 @@ public partial class CallsViewModel : ViewModelBase
         var callId = ActiveJoin?.CallId ?? ActiveCall?.Id;
         if (callId is null) return;
         _suppressRecoverCallId = callId;
-        try { await FinalizeRecordingAsync(); }
+        try
+        {
+            // Someone else is still in the call: keep recording on their side.
+            // The file is posted when they stop, or when the call itself ends.
+            var handedOff = HandoffRecordingHandler is not null && await HandoffRecordingHandler.Invoke();
+            if (handedOff)
+            {
+                IsRecording = false;
+                StopRecordingUiTimer();
+            }
+            else
+            {
+                await FinalizeRecordingAsync();
+            }
+        }
         catch { /* best-effort before tear-down */ }
         ClearCallSession(keepPeerName: false);
         NotifyCallChrome();
@@ -1490,7 +1538,7 @@ public partial class CallsViewModel : ViewModelBase
             {
                 MaybeNotifyCallDeclined(call);
                 _suppressRecoverCallId = call.Id;
-                ClearCallSession(keepPeerName: false);
+                _ = FinishCallAfterRecordingAsync();
             }
             else
             {
