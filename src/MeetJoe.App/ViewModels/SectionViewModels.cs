@@ -288,7 +288,7 @@ public partial class MeetingStageViewModel : ViewModelBase
     public Func<Task>? ToggleMicHandler { get; set; }
     public Func<Task>? ToggleScreenShareHandler { get; set; }
     public Func<string, string, string, Task<bool>>? StartRecordingHandler { get; set; }
-    public Func<Task<Guid?>>? StopRecordingHandler { get; set; }
+    public Func<Task<IReadOnlyList<Guid>>>? StopRecordingHandler { get; set; }
     /// <summary>Fan meeting chat out to web guests in the LiveKit room.</summary>
     public Func<string, string, string?, long, Task>? PublishChatHandler { get; set; }
 
@@ -513,28 +513,29 @@ public partial class MeetingStageViewModel : ViewModelBase
     {
         // Leave must stay snappy when the host never started a recording.
         if (!IsRecording) return;
-        Guid? fileId = null;
+        IReadOnlyList<Guid> fileIds = [];
         try
         {
             if (StopRecordingHandler is not null)
-                fileId = await StopRecordingHandler.Invoke();
+                fileIds = await StopRecordingHandler.Invoke();
         }
         catch
         {
-            fileId = null;
+            fileIds = [];
         }
 
         IsRecording = false;
         StopRecordingUiTimer();
         ToggleRecordingCommand.NotifyCanExecuteChanged();
 
-        if (fileId is { } id)
+        if (fileIds.Count > 0)
         {
+            var id = fileIds[^1];
             try
             {
                 var title = string.IsNullOrWhiteSpace(Meeting.Title) ? "Meeting" : Meeting.Title;
                 await _context.Api.SendMeetingChatAsync(
-                    Id, $"Recording saved: {title}", attachmentIds: [id]);
+                    Id, $"Recording saved: {title}", attachmentIds: fileIds);
                 await _context.Api.CompleteRecordingAsync(Id, id);
                 RecordingNotice = "Recording saved to meeting chat and Files.";
                 RequestChatFollow();

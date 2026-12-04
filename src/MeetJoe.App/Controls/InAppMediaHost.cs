@@ -26,7 +26,8 @@ public sealed class InAppMediaHost : Panel
     public bool IsRecording { get; private set; }
     public bool IsAvailable => _webView is not null;
 
-    private TaskCompletionSource<Guid?>? _recordingStopTcs;
+    private TaskCompletionSource<IReadOnlyList<Guid>>? _recordingStopTcs;
+    private TaskCompletionSource<bool>? _recordingHandoffTcs;
     private string? _recordingUploadScript;
 
     /// <summary>
@@ -43,6 +44,8 @@ public sealed class InAppMediaHost : Panel
     public event Action<IReadOnlyList<Guid>>? ActiveSpeakersChanged;
     public event Action<IReadOnlyList<Guid>>? MutedParticipantsChanged;
     public event Action<Guid>? RecordingReady;
+    /// <summary>This device should keep recording after the previous recorder left. Unix ms the recording started.</summary>
+    public event Action<long>? RecordingContinue;
     public event Action<string>? RecordingFailed;
     /// <summary>Remote host started/stopped recording: (active, displayName, startedAtUnixMs).</summary>
     public event Action<bool, string?, long?>? RoomRecordingChanged;
@@ -201,18 +204,18 @@ public sealed class InAppMediaHost : Panel
     }
 
     /// <summary>Stop MediaRecorder; page uploads and raises RecordingReady / RecordingFailed.</summary>
-    public async Task<Guid?> StopRecordingAsync()
+    public async Task<IReadOnlyList<Guid>> StopRecordingAsync()
     {
         EnsureWebView();
         if (_webView is null || !_pageReady || !IsRecording)
         {
             IsRecording = false;
             MediaStateChanged?.Invoke();
-            _recordingStopTcs?.TrySetResult(null);
-            return null;
+            _recordingStopTcs?.TrySetResult([]);
+            return [];
         }
 
-        _recordingStopTcs = new TaskCompletionSource<Guid?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _recordingStopTcs = new TaskCompletionSource<IReadOnlyList<Guid>>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             await _webView.ExecuteScriptAsync(
@@ -222,21 +225,46 @@ public sealed class InAppMediaHost : Panel
         {
             IsRecording = false;
             MediaStateChanged?.Invoke();
-            _recordingStopTcs.TrySetResult(null);
-            return null;
+            _recordingStopTcs.TrySetResult([]);
+            return [];
         }
 
         // Upload can take a while for long sessions; leave/hang-up still shouldn't hang forever.
         var completed = await Task.WhenAny(_recordingStopTcs.Task, Task.Delay(90_000)).ConfigureAwait(true);
         if (completed != _recordingStopTcs.Task)
         {
-            _recordingStopTcs.TrySetResult(null);
+            _recordingStopTcs.TrySetResult([]);
             IsRecording = false;
             MediaStateChanged?.Invoke();
-            return null;
+            return [];
         }
 
         return await _recordingStopTcs.Task.ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// If other people are still in the room, upload this segment and let one of them keep recording.
+    /// Returns false when this client should stop and post the file itself.
+    /// </summary>
+    public async Task<bool> HandoffRecordingAsync()
+    {
+        EnsureWebView();
+        if (_webView is null || !_pageReady || !IsRecording) return false;
+
+        _recordingHandoffTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            await _webView.ExecuteScriptAsync(
+                "(async function(){ try { if (window.meetjoeHandoffRecording) await window.meetjoeHandoffRecording(); else window.meetjoeNotifyHost && window.meetjoeNotifyHost('recording-handoff:no'); } catch(e) { console.error(e); } })()");
+        }
+        catch
+        {
+            return false;
+        }
+
+        var completed = await Task.WhenAny(_recordingHandoffTcs.Task, Task.Delay(90_000)).ConfigureAwait(true);
+        if (completed != _recordingHandoffTcs.Task) return false;
+        return await _recordingHandoffTcs.Task.ConfigureAwait(true);
     }
 
     /// <summary>
@@ -723,17 +751,38 @@ public sealed class InAppMediaHost : Panel
             return;
         }
 
+        if (message.StartsWith("recording-continue:", StringComparison.OrdinalIgnoreCase))
+        {
+            var payload = message["recording-continue:".Length..].Trim();
+            var startedAt = long.TryParse(payload, out var ms) ? ms : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            Dispatcher.UIThread.Post(() => RecordingContinue?.Invoke(startedAt));
+            return;
+        }
+
+        if (string.Equals(message, "recording-handoff:yes", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(message, "recording-handoff:no", StringComparison.OrdinalIgnoreCase))
+        {
+            var handedOff = message.EndsWith("yes", StringComparison.OrdinalIgnoreCase);
+            if (handedOff) IsRecording = false;
+            Dispatcher.UIThread.Post(() =>
+            {
+                MediaStateChanged?.Invoke();
+                _recordingHandoffTcs?.TrySetResult(handedOff);
+            });
+            return;
+        }
+
         if (message.StartsWith("recording-ready:", StringComparison.OrdinalIgnoreCase))
         {
             IsRecording = false;
-            var idText = message["recording-ready:".Length..].Trim();
-            Guid? fileId = Guid.TryParse(idText, out var parsed) ? parsed : null;
+            var ids = ParseGuidList(message["recording-ready:".Length..]);
             Dispatcher.UIThread.Post(() =>
             {
                 MediaStateChanged?.Invoke();
                 RecordingTimerChanged?.Invoke(null);
-                if (fileId is { } id) RecordingReady?.Invoke(id);
-                _recordingStopTcs?.TrySetResult(fileId);
+                foreach (var id in ids)
+                    RecordingReady?.Invoke(id);
+                _recordingStopTcs?.TrySetResult(ids);
             });
             return;
         }
@@ -747,7 +796,7 @@ public sealed class InAppMediaHost : Panel
                 MediaStateChanged?.Invoke();
                 RecordingTimerChanged?.Invoke(null);
                 RecordingFailed?.Invoke(string.IsNullOrWhiteSpace(detail) ? "Recording failed." : detail);
-                _recordingStopTcs?.TrySetResult(null);
+                _recordingStopTcs?.TrySetResult([]);
             });
         }
     }
