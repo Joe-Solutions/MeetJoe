@@ -92,6 +92,16 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
 
+  <!-- Edit-in-place grows to the full message. A short MaxHeight was clipping the text. -->
+  <Style Selector="TextBox.messageedit">
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinWidth" Value="220" />
+    <Setter Property="MaxWidth" Value="560" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="AcceptsReturn" Value="True" />
+  </Style>
+
   <!-- A text box with no chrome of its own, for use inside the composer. -->
   <Style Selector="TextBox.bare">
     <Setter Property="Background" Value="Transparent" />
