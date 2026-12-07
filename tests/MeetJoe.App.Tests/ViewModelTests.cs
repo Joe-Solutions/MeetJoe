@@ -60,6 +60,28 @@ public class ChatViewModelTests
     }
 
     [Fact]
+    public void Reaction_chip_lists_who_reacted_and_labels_me_as_you()
+    {
+        var me = Guid.NewGuid();
+        var chip = new ReactionChipViewModel(
+            Guid.NewGuid(),
+            new ReactionSummaryDto(
+                "👍",
+                3,
+                true,
+                [
+                    new UserSummaryDto(Guid.NewGuid(), "Ben Okafor"),
+                    new UserSummaryDto(me, "Ana Reyes"),
+                    new UserSummaryDto(Guid.NewGuid(), "Chloe Tan"),
+                ]),
+            me);
+
+        Assert.Equal(["Ben Okafor", "You", "Chloe Tan"], chip.Reactors.Select(r => r.DisplayName));
+        Assert.Equal("Ben Okafor, You, and Chloe Tan", chip.PeopleTip);
+        Assert.Equal("Remove your reaction", chip.ToggleActionLabel);
+    }
+
+    [Fact]
     public async Task Opening_a_conversation_shows_its_messages_and_marks_it_read()
     {
         var chat = await LoadedChatAsync();

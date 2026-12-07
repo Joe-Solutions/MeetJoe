@@ -277,16 +277,25 @@ internal sealed class FakeApi : IMeetJoeApi
         var message = FindMessage(messageId) ?? throw new ApiException("Message was not found.", 404);
         var reactions = (message.Reactions ?? []).ToList();
         var existing = reactions.FirstOrDefault(r => r.Emoji == emoji);
-        if (existing is null) reactions.Add(new ReactionSummaryDto(emoji, 1, true));
+        var me = MeSummary;
+        if (existing is null)
+        {
+            reactions.Add(new ReactionSummaryDto(emoji, 1, true, [me]));
+        }
         else if (existing.ReactedByMe)
         {
             reactions.Remove(existing);
-            if (existing.Count > 1) reactions.Add(existing with { Count = existing.Count - 1, ReactedByMe = false });
+            var left = (existing.Reactors ?? []).Where(r => r.Id != Me.Id).ToList();
+            if (left.Count > 0)
+                reactions.Add(existing with { Count = left.Count, ReactedByMe = false, Reactors = left });
+            else if (existing.Count > 1)
+                reactions.Add(existing with { Count = existing.Count - 1, ReactedByMe = false, Reactors = null });
         }
         else
         {
             reactions.Remove(existing);
-            reactions.Add(existing with { Count = existing.Count + 1, ReactedByMe = true });
+            var reactors = (existing.Reactors ?? []).Append(me).ToList();
+            reactions.Add(existing with { Count = reactors.Count, ReactedByMe = true, Reactors = reactors });
         }
 
         var updated = message with { Reactions = reactions };

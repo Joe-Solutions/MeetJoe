@@ -632,10 +632,16 @@ public sealed class ChatService(IAppDbContext db, IRealtimePublisher realtime, T
                 m.EditedAt,
                 IsDeleted = m.DeletedAt != null,
                 m.ReplyCount,
-                Reactions = m.Reactions
-                    .GroupBy(r => r.Emoji)
-                    .OrderBy(g => g.Key)
-                    .Select(g => new ReactionSummaryDto(g.Key, g.Count(), g.Any(r => r.UserId == viewerId)))
+                ReactionRows = m.Reactions
+                    .Select(r => new
+                    {
+                        r.Emoji,
+                        r.UserId,
+                        DisplayName = r.User.DisplayName,
+                        AvatarKey = r.User.AvatarStorageKey,
+                        AvatarUpdatedAt = r.User.AvatarUpdatedAt,
+                        r.CreatedAt,
+                    })
                     .ToList(),
                 m.MeetingId,
                 m.LinkPreviewUrl,
@@ -668,7 +674,20 @@ public sealed class ChatService(IAppDbContext db, IRealtimePublisher realtime, T
                 m.EditedAt,
                 m.IsDeleted,
                 m.ReplyCount,
-                m.Reactions,
+                m.ReactionRows
+                    .GroupBy(r => r.Emoji)
+                    .OrderBy(g => g.Key)
+                    .Select(g => new ReactionSummaryDto(
+                        g.Key,
+                        g.Count(),
+                        g.Any(r => r.UserId == viewerId),
+                        g.OrderBy(r => r.CreatedAt).ThenBy(r => r.DisplayName, StringComparer.OrdinalIgnoreCase)
+                            .Select(r => new UserSummaryDto(
+                                r.UserId,
+                                r.DisplayName,
+                                Mapping.AvatarUrl(r.UserId, r.AvatarKey, r.AvatarUpdatedAt)))
+                            .ToList()))
+                    .ToList(),
                 m.MeetingId,
                 m.LinkPreviewUrl == null
                     ? null

@@ -566,6 +566,15 @@
     <Setter Property="Opacity" Value="1" />
   </Style>
 
+  <Style Selector="Border.message-reactionpeople">
+    <Setter Property="Background" Value="{DynamicResource Brush.PanelRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="BoxShadow" Value="0 8 24 0 #40000000" />
+  </Style>
+
   <Style Selector="Border.message-reactionpicker">
     <Setter Property="Background" Value="#E6121E2E" />
     <Setter Property="BorderBrush" Value="#3D6A94" />
