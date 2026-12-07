@@ -7,6 +7,6 @@
     <LangVersion>latest</LangVersion>
     <Company>JoeSolutions</Company>
     <Product>MeetJoe</Product>
-    <Version>0.1.48</Version>
+    <Version>0.1.49</Version>
   </PropertyGroup>
 </Project>

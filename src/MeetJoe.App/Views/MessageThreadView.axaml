@@ -22,6 +22,7 @@
               <DockPanel Classes="message" Classes.first="{Binding StartsGroup}"
                          Classes.mine="{Binding IsMine}" Classes.continuation="{Binding IsContinuation}"
                          Classes.picking="{Binding ShowReactionPicker}"
+                         Classes.touch="{Binding IsTouchHost}"
                          c:StickyMessageHover.Enable="True">
                 <!-- Fixed gutter so consecutive other-user bubbles share one left edge. Own messages omit this. -->
                 <Panel DockPanel.Dock="Left" Width="44" IsVisible="{Binding !IsMine}">

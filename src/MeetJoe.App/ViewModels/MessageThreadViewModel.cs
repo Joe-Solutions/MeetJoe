@@ -191,6 +191,9 @@ public partial class MessageViewModel : ObservableObject
     public IReadOnlyList<AttachmentViewModel> Attachments { get; }
     public IReadOnlyList<string> ReactionChoices => QuickReactions;
 
+    /// <summary>Phone/tablet: no hover, so react/reply actions stay visible.</summary>
+    public bool IsTouchHost { get; } = AppLayout.IsMobileHost;
+
     internal void Attach(MessageThreadViewModel thread) => _thread = thread;
 
     [ObservableProperty]

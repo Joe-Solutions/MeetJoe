@@ -565,6 +565,15 @@
   <Style Selector="DockPanel.message.picking StackPanel.message-sideactions">
     <Setter Property="Opacity" Value="1" />
   </Style>
+  <!-- iOS/Android: no hover — keep react / reply / edit visible beside every message. -->
+  <Style Selector="DockPanel.message.touch StackPanel.message-sideactions">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="DockPanel.message.touch Button.hovericon">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="MinHeight" Value="36" />
+  </Style>
 
   <Style Selector="Border.message-reactionpeople">
     <Setter Property="Background" Value="{DynamicResource Brush.PanelRaised}" />
