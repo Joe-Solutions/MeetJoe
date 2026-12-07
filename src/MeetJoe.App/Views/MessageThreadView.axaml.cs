@@ -100,6 +100,7 @@ public partial class MessageThreadView : UserControl
             .FirstOrDefault(t => t.Classes.Contains("messageedit") && t.IsEffectivelyVisible);
         if (box is null) return;
         box.Focus();
+        box.BringIntoView();
         if (box.Text is { Length: > 0 } text)
             box.CaretIndex = text.Length;
     }

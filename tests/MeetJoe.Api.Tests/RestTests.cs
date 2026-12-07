@@ -471,6 +471,15 @@ public class ChatTests(ApiFactory api)
         var thumb = Assert.Single(reacted.Reactions!);
         Assert.Equal("👍", thumb.Emoji);
         Assert.Equal(1, thumb.Count);
+        Assert.True(thumb.ReactedByMe);
+        Assert.Equal("Ben", Assert.Single(thumb.Reactors!).DisplayName);
+
+        var both = await ana.PostAsync<MessageDto>($"/api/messages/{root.Id}/reactions", new ToggleReactionRequest("👍"));
+        var bothThumb = Assert.Single(both.Reactions!);
+        Assert.Equal(2, bothThumb.Count);
+        Assert.True(bothThumb.ReactedByMe);
+        // Same frozen clock → tie-break by display name.
+        Assert.Equal(["Ana", "Ben"], bothThumb.Reactors!.Select(r => r.DisplayName).ToArray());
 
         var deleted = await ana.DeleteAsync<MessageDto>($"/api/messages/{root.Id}");
         Assert.True(deleted.IsDeleted);

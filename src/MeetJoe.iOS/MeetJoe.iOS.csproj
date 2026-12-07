@@ -10,7 +10,7 @@
     <ApplicationId>com.joesolutions.meetjoe</ApplicationId>
     <ApplicationTitle>MeetJoe</ApplicationTitle>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
-    <ApplicationVersion>15</ApplicationVersion>
+    <ApplicationVersion>20</ApplicationVersion>
     <RootNamespace>MeetJoe.iOS</RootNamespace>
     <AssemblyName>MeetJoe</AssemblyName>
     <!-- Xcode 26.6 vs workload “requires 26.0” major.minor check; allow newer Xcode locally. -->

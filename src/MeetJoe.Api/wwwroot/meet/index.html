@@ -340,6 +340,8 @@
       object-position: center;
       background: transparent;
       z-index: 0;
+      /* Do not mirror. A scaleX(-1) preview looks inverted vs what others see. */
+      transform: none;
     }
     /* Camera off: never leave a black <video> covering the initials circle. */
     .tile video.hidden,
@@ -533,7 +535,8 @@
     .lobby-preview video {
       width: 100%; height: 100%;
       object-fit: cover;
-      transform: scaleX(-1);
+      /* Natural camera, same as the call tile. A mirror flip reads as inverted. */
+      transform: none;
       background: #0A1018;
     }
     .lobby-preview video.hidden { display: none; }
@@ -1328,6 +1331,8 @@
     let iAmRecorder = false;
     let roomRecActive = false;
     let roomRecStartedAt = 0;
+    /** File ids already uploaded by someone who left while recording. Posted when recording stops. */
+    let pendingRecordingFileIds = [];
     /** @type {number|null} */
     let roomRecTimerHandle = null;
     const recBadgeEl = document.getElementById("rec-badge");
@@ -1471,6 +1476,8 @@
         for (const [, p] of people) p.el?.classList.remove("pip-focus");
         layoutGrid();
       }
+      // Expand/minimize reparents the WebView. Re-bind audio so voice does not stay silent.
+      setTimeout(() => { try { healRemoteMedia(); } catch (_) {} }, 150);
       return pipMode;
     };
 
@@ -1634,6 +1641,8 @@
       // (that creates a free-floating full-screen video node).
       track.detach();
       track.attach(video);
+      // LiveKit or WebKit can leave a mirror/rotate on the element. Keep the camera upright.
+      video.style.setProperty("transform", "none", "important");
       video.classList.remove("hidden");
       const play = video.play();
       if (play && typeof play.catch === "function") play.catch(() => {});
@@ -1785,6 +1794,51 @@
     /** @type {import('livekit-client').Room | null} */
     let activeRoom = null;
     let audioUnlockAttempts = 0;
+    /** Set only for a real leave/hang-up. Maximize must not tear the room down. */
+    let intentionalLeave = false;
+    let reconnectAttempts = 0;
+    let reconnectTimer = 0;
+
+    function scheduleRoomReconnect() {
+      if (intentionalLeave || reconnectTimer) return;
+      if (reconnectAttempts >= 4) {
+        setStatus("Disconnected", "error");
+        if (timerHandle) clearInterval(timerHandle);
+        // Room is gone. Save whatever this client was still recording.
+        try { window.meetjoeStopRecording?.(); } catch (_) {}
+        return;
+      }
+      const wait = 500 * (reconnectAttempts + 1);
+      reconnectAttempts += 1;
+      reconnectTimer = setTimeout(async () => {
+        reconnectTimer = 0;
+        const room = activeRoom;
+        if (!room || intentionalLeave) return;
+        const state = room.state;
+        const connected = state === "connected" || state === 2;
+        if (connected) {
+          reconnectAttempts = 0;
+          try { healRemoteMedia(); } catch (_) {}
+          return;
+        }
+        try {
+          await room.connect(url, token);
+          reconnectAttempts = 0;
+          setStatus("Connected", "");
+          await ensureAudioPlayback();
+          const pref = window.meetjoePreferredMedia || {};
+          try {
+            if (pref.mic !== false) await room.localParticipant.setMicrophoneEnabled(true);
+            if (pref.camera !== false) await room.localParticipant.setCameraEnabled(true);
+          } catch (_) { /* permission banner already covers a hard deny */ }
+          try { window.meetjoeHealMedia?.(); } catch (_) {}
+          try { window.meetjoeRefreshRecordAudio?.(); } catch (_) {}
+        } catch (err) {
+          console.error(err);
+          scheduleRoomReconnect();
+        }
+      }, wait);
+    }
 
     async function ensureAudioPlayback() {
       const room = activeRoom;
@@ -1814,6 +1868,37 @@
       }
     }
     window.meetjoeEnsureAudio = ensureAudioPlayback;
+
+    /** Re-bind remote audio/video after a resize, maximize, or WebView reparent. */
+    function healRemoteMedia() {
+      const room = activeRoom;
+      if (!room || typeof room.remoteParticipants === "undefined") return;
+      for (const participant of room.remoteParticipants.values()) {
+        const pubs = participant.trackPublications?.values?.() || [];
+        for (const pub of pubs) {
+          try {
+            if (!pub.track) {
+              if (typeof pub.setSubscribed === "function") pub.setSubscribed(true);
+              continue;
+            }
+            if (pub.kind === "audio" || pub.track.kind === "audio") {
+              const sel = 'audio[data-meetjoe-audio="' + participant.identity + '"]';
+              const el = document.querySelector(sel);
+              if (!el || el.paused || el.ended || !el.srcObject)
+                attachTrack(participant.identity, participant.name || participant.identity, pub.track, false);
+              continue;
+            }
+            if (pub.isMuted) continue;
+            const info = people.get(participant.identity);
+            const video = info?.el?.querySelector("video");
+            if (!info?.hasVideo || !video || video.paused || !video.srcObject)
+              attachTrack(participant.identity, participant.name || participant.identity, pub.track, false);
+          } catch (_) { /* one bad track should not drop the rest */ }
+        }
+      }
+      ensureAudioPlayback();
+    }
+    window.meetjoeHealMedia = healRemoteMedia;
 
     /** @type {MediaStream|null} */
     let lobbyPreviewStream = null;
@@ -2206,7 +2291,10 @@
       }
 
       const room = new LivekitClient.Room({
-        adaptiveStream: true,
+        // Maximize / PiP reparent fires pagehide. The default disconnects the room,
+        // which drops this user's voice and makes everyone else see them leave.
+        disconnectOnPageLeave: false,
+        adaptiveStream: { pauseVideoInBackground: false },
         dynacast: true,
         audioCaptureDefaults: {
           echoCancellation: true,
@@ -2317,6 +2405,20 @@
               setRoomRecordingUi(!!msg.on, msg.at, msg.by || participant?.name, false);
               return;
             }
+            if (msg?.t === "rec-handoff") {
+              if (msg.segment) pendingRecordingFileIds.push(String(msg.segment));
+              const meId = room.localParticipant?.identity;
+              if (msg.to && meId && msg.to === meId && !isRecording) {
+                window.meetjoeRecordingContinue = {
+                  at: msg.at || roomRecStartedAt || Date.now(),
+                  by: msg.by || participant?.name || "",
+                };
+                notifyHost("recording-continue:" + (msg.at || Date.now()));
+              } else if (msg.at) {
+                setRoomRecordingUi(true, msg.at, msg.by || participant?.name, false);
+              }
+              return;
+            }
             if (msg?.t === "chat") {
               appendChatMessage({
                 id: msg.id,
@@ -2358,8 +2460,14 @@
           }
         })
         .on(LivekitClient.RoomEvent.Disconnected, () => {
-          setStatus("Disconnected", "error");
-          if (timerHandle) clearInterval(timerHandle);
+          if (intentionalLeave) {
+            setStatus("Disconnected", "error");
+            if (timerHandle) clearInterval(timerHandle);
+            return;
+          }
+          // LiveKit already retried. One more connect keeps voice up after a
+          // maximize, sleep, or a brief network drop.
+          scheduleRoomReconnect();
         });
 
       try {
@@ -3012,8 +3120,14 @@
         return recordAudioDest.stream;
       }
 
+      window.meetjoeRefreshRecordAudio = () => {
+        try { refreshRecordAudioGraph(); } catch (_) {}
+      };
+
       window.meetjoeStartRecording = async () => {
         if (isRecording) return true;
+        const cont = window.meetjoeRecordingContinue || null;
+        window.meetjoeRecordingContinue = null;
         try {
           recordCanvas = document.createElement("canvas");
           recordCanvas.width = 1280;
@@ -3044,7 +3158,10 @@
           mediaRecorder.start(1000);
           isRecording = true;
           iAmRecorder = true;
-          setRoomRecordingUi(true, Date.now(), room.localParticipant?.name || "Host", true);
+          handoffInFlight = null;
+          const startedAt = cont?.at || Date.now();
+          const byName = cont?.by || room.localParticipant?.name || "Host";
+          setRoomRecordingUi(true, startedAt, byName, true);
           try { await publishRecordingState(true); } catch (_) { /* best-effort notify */ }
           notifyHost("recording-on");
           return true;
@@ -3077,14 +3194,31 @@
         isRecording = false;
       }
 
-      window.meetjoeStopRecording = async () => {
-        if (!isRecording || !mediaRecorder) {
-          // Nothing to upload — tell the host so a pending stop wait can finish.
-          notifyHost("recording-failed:Not recording");
-          notifyHost("recording-off");
+      async function uploadRecordingBlob(blob) {
+        const upload = window.meetjoeRecordingUpload;
+        if (!upload?.url || !upload?.token || !blob?.size) return null;
+        const form = new FormData();
+        const name = upload.fileName || ("recording-" + new Date().toISOString().replace(/[:.]/g, "-") + ".webm");
+        // Strip codec parameters from the Blob type — "video/webm;codecs=vp9,opus" (comma)
+        // breaks MinIO/S3 multipart signature verification on upload.
+        const cleanBlob = blob.type === "video/webm" ? blob : blob.slice(0, blob.size, "video/webm");
+        form.append("file", cleanBlob, name);
+        const res = await fetch(upload.url, {
+          method: "POST",
+          headers: { Authorization: "Bearer " + upload.token },
+          body: form,
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          console.error("recording upload", res.status, text);
           return null;
         }
-        const upload = window.meetjoeRecordingUpload;
+        const dto = await res.json();
+        return dto?.id || dto?.Id || null;
+      }
+
+      async function finishLocalRecorder() {
+        if (!isRecording || !mediaRecorder) return null;
         const stopped = new Promise((resolve) => {
           mediaRecorder.onstop = () => resolve();
         });
@@ -3104,20 +3238,102 @@
         recordCtx = null;
         mediaRecorder = null;
         isRecording = false;
+        iAmRecorder = false;
+        return blob;
+      }
+
+      function takePendingFileIds(extra) {
+        const ids = pendingRecordingFileIds.filter(Boolean);
+        pendingRecordingFileIds = [];
+        if (extra) ids.push(String(extra));
+        return [...new Set(ids)];
+      }
+
+      async function publishHandoff(nextId, segmentId) {
+        if (!room?.localParticipant) return;
+        const bytes = new TextEncoder().encode(JSON.stringify({
+          t: "rec-handoff",
+          to: nextId,
+          at: roomRecStartedAt || Date.now(),
+          by: room.localParticipant.name || "Host",
+          segment: segmentId || "",
+        }));
+        await room.localParticipant.publishData(bytes, { reliable: true });
+      }
+
+      /** Leave while others remain: upload this segment, keep the room recording going. */
+      let handoffInFlight = null;
+      window.meetjoeHandoffRecording = () => {
+        if (handoffInFlight) return handoffInFlight;
+        handoffInFlight = (async () => {
+          let next = null;
+          try {
+            next = [...room.remoteParticipants.keys()].sort()[0] || null;
+          } catch (_) { next = null; }
+          if (!isRecording || !next) {
+            notifyHost("recording-handoff:no");
+            handoffInFlight = null;
+            return false;
+          }
+          let segmentId = null;
+          try {
+            const blob = await finishLocalRecorder();
+            if (blob?.size) segmentId = await uploadRecordingBlob(blob);
+            await publishHandoff(next, segmentId);
+            notifyHost("recording-handoff:yes");
+            return true;
+          } catch (err) {
+            console.error(err);
+            if (segmentId) pendingRecordingFileIds.push(String(segmentId));
+            try { await publishRecordingState(false); } catch (_) {}
+            setRoomRecordingUi(false, 0, null, true);
+            notifyHost("recording-handoff:no");
+            handoffInFlight = null;
+            return false;
+          }
+        })();
+        return handoffInFlight;
+      };
+
+      window.meetjoeStopRecording = async () => {
+        if (!isRecording || !mediaRecorder) {
+          const pending = takePendingFileIds(null);
+          if (pending.length) {
+            notifyHost("recording-ready:" + pending.join(","));
+            notifyHost("recording-off");
+            return pending[0];
+          }
+          notifyHost("recording-failed:Not recording");
+          notifyHost("recording-off");
+          return null;
+        }
+        const upload = window.meetjoeRecordingUpload;
+        let blob = null;
+        try { blob = await finishLocalRecorder(); }
+        catch (err) { console.error(err); }
         try { await publishRecordingState(false); } catch (_) {}
         setRoomRecordingUi(false, 0, null, true);
-        iAmRecorder = false;
-        // Keep chrome in "saving" until ready/failed — do not emit recording-off yet
-        // (that used to complete the host wait with a null file id before upload finished).
         showBanner("Saving recording…");
 
         if (!upload?.url || !upload?.token) {
+          const pending = takePendingFileIds(null);
+          if (pending.length) {
+            notifyHost("recording-ready:" + pending.join(","));
+            notifyHost("recording-off");
+            return pending[0];
+          }
           notifyHost("recording-failed:Missing upload credentials");
           notifyHost("recording-off");
           showBanner("Recording stopped.");
           return null;
         }
-        if (!blob.size) {
+        if (!blob?.size) {
+          const pending = takePendingFileIds(null);
+          if (pending.length) {
+            notifyHost("recording-ready:" + pending.join(","));
+            notifyHost("recording-off");
+            return pending[0];
+          }
           notifyHost("recording-failed:Empty recording");
           notifyHost("recording-off");
           showBanner("Recording stopped.");
@@ -3125,40 +3341,27 @@
         }
 
         try {
-          const form = new FormData();
-          const name = upload.fileName || ("recording-" + new Date().toISOString().replace(/[:.]/g, "-") + ".webm");
-          // Strip codec parameters from the Blob type — "video/webm;codecs=vp9,opus" (comma)
-          // breaks MinIO/S3 multipart signature verification on upload.
-          const cleanBlob = blob.type === "video/webm" ? blob : blob.slice(0, blob.size, "video/webm");
-          form.append("file", cleanBlob, name);
-          const res = await fetch(upload.url, {
-            method: "POST",
-            headers: { Authorization: "Bearer " + upload.token },
-            body: form,
-          });
-          if (!res.ok) {
-            const text = await res.text().catch(() => "");
-            notifyHost("recording-failed:Upload failed (" + res.status + ")");
-            notifyHost("recording-off");
-            showBanner("Recording upload failed.");
-            console.error("recording upload", res.status, text);
-            return null;
-          }
-          const dto = await res.json();
-          const fileId = dto?.id || dto?.Id;
-          if (!fileId) {
+          const fileId = await uploadRecordingBlob(blob);
+          const ids = takePendingFileIds(fileId);
+          if (!ids.length) {
             notifyHost("recording-failed:Upload response missing file id");
             notifyHost("recording-off");
             showBanner("Recording stopped.");
             return null;
           }
-          notifyHost("recording-ready:" + fileId);
+          notifyHost("recording-ready:" + ids.join(","));
           notifyHost("recording-off");
           showBanner("Recording saved.");
           setTimeout(() => showBanner(""), 4000);
-          return fileId;
+          return ids[ids.length - 1];
         } catch (err) {
           console.error(err);
+          const pending = takePendingFileIds(null);
+          if (pending.length) {
+            notifyHost("recording-ready:" + pending.join(","));
+            notifyHost("recording-off");
+            return pending[0];
+          }
           notifyHost("recording-failed:Upload error");
           notifyHost("recording-off");
           showBanner("Recording upload failed.");
@@ -3191,13 +3394,19 @@
         await publishChatMessage(text);
         chatInput.focus();
       });
+      let resizeHealTimer = 0;
       window.addEventListener("resize", () => {
         try {
           grid.dataset.count = String(people.size);
           grid.style.setProperty("--cols", String(columnsFor(people.size)));
         } catch (_) { /* ignore */ }
+        clearTimeout(resizeHealTimer);
+        resizeHealTimer = setTimeout(() => {
+          try { healRemoteMedia(); } catch (_) {}
+        }, 250);
       });
       leaveBtn.onclick = async () => {
+        intentionalLeave = true;
         reportGuestLeave();
         await window.meetjoeShutdown?.();
         signalLeave();
@@ -3210,10 +3419,16 @@
 
       /** Stop tracks + disconnect so the host can tear down WKWebView without a native crash. */
       window.meetjoeShutdown = async () => {
+        intentionalLeave = true;
         reportGuestLeave();
         stopChatPolling();
         try {
-          if (isRecording) await window.meetjoeStopRecording();
+          if (isRecording) {
+            let next = null;
+            try { next = [...room.remoteParticipants.keys()][0] || null; } catch (_) {}
+            if (next) await window.meetjoeHandoffRecording();
+            else await window.meetjoeStopRecording();
+          }
         } catch (_) { /* ignore */ }
         try {
           await room.localParticipant.setCameraEnabled(false);
@@ -3242,8 +3457,13 @@
         activeRoom = null;
       };
 
-      window.addEventListener("pagehide", () => reportGuestLeave());
+      // pagehide also fires when the native WebView is reparented (maximize / PiP).
+      // Only a real leave should drop the guest or the LiveKit room.
+      window.addEventListener("pagehide", () => {
+        if (intentionalLeave) reportGuestLeave();
+      });
       window.addEventListener("beforeunload", () => {
+        if (!intentionalLeave) return;
         reportGuestLeave();
         try { room.disconnect(); } catch (_) { /* ignore */ }
       });

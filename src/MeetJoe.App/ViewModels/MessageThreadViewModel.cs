@@ -110,13 +110,52 @@ public partial class AttachmentViewModel : ObservableObject
     }
 }
 
-public partial class ReactionChipViewModel(Guid messageId, ReactionSummaryDto reaction) : ObservableObject
+public sealed class ReactorPersonViewModel(string displayName, bool isMe)
 {
-    public Guid MessageId { get; } = messageId;
-    public string Emoji { get; } = reaction.Emoji;
-    public int Count { get; } = reaction.Count;
-    public bool ReactedByMe { get; } = reaction.ReactedByMe;
+    public string DisplayName { get; } = isMe ? "You" : displayName;
+    public bool IsMe { get; } = isMe;
+}
+
+public partial class ReactionChipViewModel : ObservableObject
+{
+    public ReactionChipViewModel(Guid messageId, ReactionSummaryDto reaction, Guid myId)
+    {
+        MessageId = messageId;
+        Emoji = reaction.Emoji;
+        Count = reaction.Count;
+        ReactedByMe = reaction.ReactedByMe;
+        Reactors = (reaction.Reactors ?? [])
+            .Select(r => new ReactorPersonViewModel(r.DisplayName, r.Id == myId))
+            .ToList();
+        PeopleTip = FormatPeopleTip(Reactors);
+        ToggleActionLabel = ReactedByMe ? "Remove your reaction" : "Add your reaction";
+    }
+
+    public Guid MessageId { get; }
+    public string Emoji { get; }
+    public int Count { get; }
+    public bool ReactedByMe { get; }
+    public IReadOnlyList<ReactorPersonViewModel> Reactors { get; }
+    public string PeopleTip { get; }
+    public string ToggleActionLabel { get; }
     public string Label => $"{Emoji} {Count}";
+    public string PeopleHeader => $"{Emoji} reacted";
+    public bool HasNamedReactors => Reactors.Count > 0;
+
+    /// <summary>Wired by the message so the people flyout can toggle without climbing the visual tree.</summary>
+    internal Func<ReactionChipViewModel, Task>? ToggleHandler { get; set; }
+
+    [RelayCommand]
+    private Task ToggleMineAsync() => ToggleHandler?.Invoke(this) ?? Task.CompletedTask;
+
+    internal static string FormatPeopleTip(IReadOnlyList<ReactorPersonViewModel> reactors)
+    {
+        if (reactors.Count == 0) return "See who reacted";
+        if (reactors.Count == 1) return reactors[0].DisplayName;
+        if (reactors.Count == 2) return $"{reactors[0].DisplayName} and {reactors[1].DisplayName}";
+        var head = string.Join(", ", reactors.Take(reactors.Count - 1).Select(r => r.DisplayName));
+        return $"{head}, and {reactors[^1].DisplayName}";
+    }
 }
 
 public partial class MessageViewModel : ObservableObject
@@ -124,15 +163,17 @@ public partial class MessageViewModel : ObservableObject
     public static readonly string[] QuickReactions = ["👍", "❤️", "😂", "🎉", "🔥"];
 
     private MessageThreadViewModel? _thread;
+    private readonly Guid _myId;
 
     public MessageViewModel(MessageDto message, SessionContext context, MessageThreadViewModel? thread = null)
     {
         _thread = thread;
+        _myId = context.People.MyId;
         Id = message.Id;
         ParentMessageId = message.ParentMessageId;
         CreatedAt = message.CreatedAt;
         Sender = context.People.Get(message.Sender);
-        IsMine = message.Sender.Id == context.People.MyId;
+        IsMine = message.Sender.Id == _myId;
         // Mobile/compact: short weekday so the meta row fits; desktop keeps full day name.
         TimeText = AppLayout.IsMobileHost
             ? Describe.MessageStampShort(message.CreatedAt)
@@ -149,6 +190,9 @@ public partial class MessageViewModel : ObservableObject
     public string TimeText { get; }
     public IReadOnlyList<AttachmentViewModel> Attachments { get; }
     public IReadOnlyList<string> ReactionChoices => QuickReactions;
+
+    /// <summary>Phone/tablet: no hover, so react/reply actions stay visible.</summary>
+    public bool IsTouchHost { get; } = AppLayout.IsMobileHost;
 
     internal void Attach(MessageThreadViewModel thread) => _thread = thread;
 
@@ -243,7 +287,14 @@ public partial class MessageViewModel : ObservableObject
         EditedAt = message.EditedAt;
         IsDeleted = message.IsDeleted;
         ReplyCount = message.ReplyCount;
-        Reactions = (message.Reactions ?? []).Select(r => new ReactionChipViewModel(Id, r)).ToList();
+        Reactions = (message.Reactions ?? [])
+            .Select(r =>
+            {
+                var chip = new ReactionChipViewModel(Id, r, _myId);
+                chip.ToggleHandler = ToggleChipAsync;
+                return chip;
+            })
+            .ToList();
         LinkPreview = message.LinkPreview;
         EditDraft = null;
         ApplyQuote(message);

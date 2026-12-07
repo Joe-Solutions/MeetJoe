@@ -22,6 +22,7 @@
               <DockPanel Classes="message" Classes.first="{Binding StartsGroup}"
                          Classes.mine="{Binding IsMine}" Classes.continuation="{Binding IsContinuation}"
                          Classes.picking="{Binding ShowReactionPicker}"
+                         Classes.touch="{Binding IsTouchHost}"
                          c:StickyMessageHover.Enable="True">
                 <!-- Fixed gutter so consecutive other-user bubbles share one left edge. Own messages omit this. -->
                 <Panel DockPanel.Dock="Left" Width="44" IsVisible="{Binding !IsMine}">
@@ -183,9 +184,12 @@
                     </StackPanel>
                   </DockPanel>
 
-                  <StackPanel Spacing="6" IsVisible="{Binding IsEditing}" Margin="0,2,0,0">
+                  <StackPanel Spacing="6" IsVisible="{Binding IsEditing}" Margin="0,2,0,0"
+                              HorizontalAlignment="Stretch">
                     <TextBox Classes="messageedit" Text="{Binding EditDraft}"
-                             AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120"
+                             AcceptsReturn="True" TextWrapping="Wrap"
+                             HorizontalAlignment="Stretch"
+                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
                              Watermark="Edit message" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Button Classes="primary" Content="Save" Command="{Binding SaveEditCommand}"
@@ -205,11 +209,37 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:ReactionChipViewModel">
+                        <!-- Tap/click opens who reacted (works on phone too). Toggle is inside the flyout. -->
                         <Button Classes="reactionchip" Classes.mine="{Binding ReactedByMe}"
                                 Margin="0,0,6,6"
-                                Command="{Binding $parent[ItemsControl].((vm:MessageViewModel)DataContext).ToggleChipCommand}"
-                                CommandParameter="{Binding}"
-                                ToolTip.Tip="Toggle reaction">
+                                ToolTip.Tip="{Binding PeopleTip}">
+                          <Button.Flyout>
+                            <Flyout Placement="Top" ShowMode="Standard">
+                              <Border Classes="message-reactionpeople">
+                                <StackPanel Spacing="8" MinWidth="160" MaxWidth="240">
+                                  <TextBlock Classes="muted" FontSize="12" FontWeight="SemiBold"
+                                             Text="{Binding PeopleHeader}" />
+                                  <ItemsControl ItemsSource="{Binding Reactors}"
+                                                IsVisible="{Binding HasNamedReactors}">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate x:DataType="vm:ReactorPersonViewModel">
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="13"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2" />
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                  <TextBlock Classes="muted" FontSize="12"
+                                             Text="Names are not available yet."
+                                             IsVisible="{Binding !HasNamedReactors}" />
+                                  <Button Classes="ghost"
+                                          Content="{Binding ToggleActionLabel}"
+                                          HorizontalAlignment="Stretch"
+                                          Command="{Binding ToggleMineCommand}" />
+                                </StackPanel>
+                              </Border>
+                            </Flyout>
+                          </Button.Flyout>
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock Text="{Binding Emoji}" FontSize="15" VerticalAlignment="Center" />
                             <TextBlock Classes="reactioncount" Text="{Binding Count}" VerticalAlignment="Center" />
