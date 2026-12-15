@@ -25,6 +25,9 @@ public static class ChatHubMethods
     /// <summary>Client → server. Arguments: message id, <see cref="ToggleReactionRequest"/>. Returns <see cref="MessageDto"/>.</summary>
     public const string ToggleReaction = "ToggleReaction";
 
+    /// <summary>Client → server. Argument: message id. Returns <see cref="MessageDto"/>.</summary>
+    public const string TogglePin = "TogglePin";
+
     /// <summary>Client → server. Arguments: conversationId?, channelId?, isTyping.</summary>
     public const string SetTyping = "SetTyping";
 }

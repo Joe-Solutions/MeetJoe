@@ -154,6 +154,19 @@ public sealed class MeetJoeApi(HttpClient http, IAuthService auth) : IMeetJoeApi
     public Task<MessageDto> ToggleReactionAsync(Guid messageId, string emoji, CancellationToken ct = default) =>
         SendAsync<MessageDto>(HttpMethod.Post, $"api/messages/{messageId}/reactions", new ToggleReactionRequest(emoji), ct);
 
+    public Task<MessageDto> TogglePinAsync(Guid messageId, CancellationToken ct = default) =>
+        SendAsync<MessageDto>(HttpMethod.Post, $"api/messages/{messageId}/pin", null, ct);
+
+    public Task<IReadOnlyList<MessageDto>> GetPinnedMessagesAsync(
+        Guid? conversationId, Guid? channelId, CancellationToken ct = default)
+    {
+        if (conversationId is { } cid)
+            return GetAsync<IReadOnlyList<MessageDto>>($"api/conversations/{cid}/pinned", ct);
+        if (channelId is { } chid)
+            return GetAsync<IReadOnlyList<MessageDto>>($"api/channels/{chid}/pinned", ct);
+        return Task.FromResult<IReadOnlyList<MessageDto>>([]);
+    }
+
     public Task<IReadOnlyList<ActivityDto>> GetActivityAsync(Guid organizationId, CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<ActivityDto>>($"api/orgs/{organizationId}/activity", ct);
 

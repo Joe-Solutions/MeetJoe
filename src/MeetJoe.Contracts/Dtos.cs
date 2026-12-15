@@ -140,7 +140,10 @@ public record MessageDto(
     UserSummaryDto? ParentSender = null,
     string? ParentBody = null,
     DateTimeOffset? ParentCreatedAt = null,
-    bool ParentIsDeleted = false);
+    bool ParentIsDeleted = false,
+    /// <summary>When set, this message is pinned for everyone in the chat.</summary>
+    DateTimeOffset? PinnedAt = null,
+    UserSummaryDto? PinnedBy = null);
 
 /// <summary>Exactly one of conversation, channel, or meeting is set.</summary>
 public record SendMessageRequest(

@@ -381,8 +381,12 @@
                          Text="{Binding ScheduleInviteStatus}"
                          IsVisible="{Binding ScheduleInviteStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-              <Button Classes="secondary" HorizontalAlignment="Left" Content="Schedule meeting"
-                      Command="{Binding ScheduleCommand}" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="secondary" Content="Schedule meeting"
+                        Command="{Binding ScheduleCommand}" />
+                <Button Classes="ghost" Content="Cancel"
+                        Command="{Binding CancelScheduleCommand}" />
+              </StackPanel>
             </StackPanel>
 
             <TextBlock Classes="error" Margin="0,12,0,0" Text="{Binding ErrorMessage}"

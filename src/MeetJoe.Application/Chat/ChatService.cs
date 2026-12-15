@@ -418,6 +418,70 @@ public sealed class ChatService(IAppDbContext db, IRealtimePublisher realtime, T
         return dto;
     }
 
+    /// <summary>
+    /// Pins or unpins a message for everyone in its chat. At most
+    /// <see cref="Domain.Message.MaxPinnedPerTarget"/> stay pinned; pinning another drops the oldest pin.
+    /// </summary>
+    public async Task<MessageDto> TogglePinAsync(Guid userId, Guid messageId, CancellationToken ct = default)
+    {
+        var message = await db.Messages.FirstOrDefaultAsync(m => m.Id == messageId, ct)
+                      ?? throw AppException.NotFound("Message");
+        if (message.IsDeleted) throw AppException.Validation("That message was deleted.");
+        if (message.ParentMessageId is not null)
+            throw AppException.Validation("Pin a message in the main chat, not a reply.");
+
+        var target = await db.ResolveTargetAsync(userId, message.ConversationId, message.ChannelId, ct, message.MeetingId);
+        var now = time.Now();
+
+        if (message.IsPinned)
+        {
+            message.Unpin();
+        }
+        else
+        {
+            var pinnedQuery = db.Messages.Where(m => m.PinnedAt != null && m.Id != message.Id);
+            if (message.ConversationId is { } conversationId)
+                pinnedQuery = pinnedQuery.Where(m => m.ConversationId == conversationId);
+            else if (message.ChannelId is { } channelId)
+                pinnedQuery = pinnedQuery.Where(m => m.ChannelId == channelId);
+            else
+                pinnedQuery = pinnedQuery.Where(m => m.MeetingId == message.MeetingId);
+
+            var existingPins = await pinnedQuery.OrderBy(m => m.PinnedAt).ThenBy(m => m.Id).ToListAsync(ct);
+            while (existingPins.Count >= Domain.Message.MaxPinnedPerTarget)
+            {
+                existingPins[0].Unpin();
+                existingPins.RemoveAt(0);
+            }
+
+            message.Pin(userId, now);
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        var dto = await GetMessageDtoAsync(message.Id, userId, ct);
+        await realtime.MessageUpdatedAsync(target.MemberIds, dto, ct);
+        return dto;
+    }
+
+    public async Task<IReadOnlyList<MessageDto>> GetPinnedMessagesAsync(
+        Guid userId, Guid? conversationId, Guid? channelId, Guid? meetingId = null, CancellationToken ct = default)
+    {
+        await db.ResolveTargetAsync(userId, conversationId, channelId, ct, meetingId);
+        IQueryable<Domain.Message> query = db.Messages.AsNoTracking()
+            .Where(m => m.PinnedAt != null && m.DeletedAt == null && m.ParentMessageId == null);
+        if (conversationId is { } cid)
+            query = query.Where(m => m.ConversationId == cid);
+        else if (channelId is { } chid)
+            query = query.Where(m => m.ChannelId == chid);
+        else
+            query = query.Where(m => m.MeetingId == meetingId);
+
+        return await ProjectMessagesAsync(
+            query.OrderByDescending(m => m.PinnedAt).ThenByDescending(m => m.Id),
+            userId, ct);
+    }
+
     public async Task MarkReadAsync(Guid userId, Guid conversationId, CancellationToken ct = default)
     {
         var member = await db.ConversationMembers
@@ -656,6 +720,11 @@ public sealed class ChatService(IAppDbContext db, IRealtimePublisher realtime, T
                     : m.Parent.DeletedAt == null ? m.Parent.Body : string.Empty,
                 ParentCreatedAt = m.Parent == null ? (DateTimeOffset?)null : m.Parent.CreatedAt,
                 ParentIsDeleted = m.Parent != null && m.Parent.DeletedAt != null,
+                m.PinnedAt,
+                PinnedById = m.PinnedByUserId,
+                PinnedByName = m.PinnedBy == null ? null : m.PinnedBy.DisplayName,
+                PinnedByAvatarKey = m.PinnedBy == null ? null : m.PinnedBy.AvatarStorageKey,
+                PinnedByAvatarUpdatedAt = m.PinnedBy == null ? (DateTimeOffset?)null : m.PinnedBy.AvatarUpdatedAt,
             })
             .ToListAsync(ct);
 
@@ -700,7 +769,14 @@ public sealed class ChatService(IAppDbContext db, IRealtimePublisher realtime, T
                     : null,
                 m.ParentBody,
                 m.ParentCreatedAt,
-                m.ParentIsDeleted))
+                m.ParentIsDeleted,
+                m.PinnedAt,
+                m.PinnedById is { } pinnedById
+                    ? new UserSummaryDto(
+                        pinnedById,
+                        m.PinnedByName ?? "Someone",
+                        Mapping.AvatarUrl(pinnedById, m.PinnedByAvatarKey, m.PinnedByAvatarUpdatedAt))
+                    : null))
             .ToList();
     }
 

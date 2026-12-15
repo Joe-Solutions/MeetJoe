@@ -1776,16 +1776,7 @@ public partial class CalendarViewModel : ViewModelBase
                     recurrenceUntil,
                     inviteEmails));
 
-            ScheduleTitle = string.Empty;
-            ScheduleDescription = string.Empty;
-            ScheduleLobbyEnabled = false;
-            ScheduleRecurrence = RecurrenceOptions[0];
-            ScheduleRecurrenceUntil = null;
-            ScheduleInviteEmail = string.Empty;
-            ScheduleInvitees.Clear();
-            ScheduleGuestEmails.Clear();
-            OnPropertyChanged(nameof(HasScheduleInvitees));
-            RefreshScheduleInviteSuggestions();
+            ClearScheduleDraft();
             await LoadAsync();
             ScheduleInviteStatus = inviteEmails.Count > 0
                 ? "Scheduled. Guest join links are on the meeting card — copy to resend if email failed."
@@ -1795,6 +1786,28 @@ public partial class CalendarViewModel : ViewModelBase
         {
             ErrorMessage = Describe.Error(ex);
         }
+    }
+
+    [RelayCommand]
+    private void CancelSchedule()
+    {
+        ErrorMessage = null;
+        ScheduleInviteStatus = null;
+        ClearScheduleDraft();
+    }
+
+    private void ClearScheduleDraft()
+    {
+        ScheduleTitle = string.Empty;
+        ScheduleDescription = string.Empty;
+        ScheduleLobbyEnabled = false;
+        ScheduleRecurrence = RecurrenceOptions[0];
+        ScheduleRecurrenceUntil = null;
+        ScheduleInviteEmail = string.Empty;
+        ScheduleInvitees.Clear();
+        ScheduleGuestEmails.Clear();
+        OnPropertyChanged(nameof(HasScheduleInvitees));
+        RefreshScheduleInviteSuggestions();
     }
 
     [RelayCommand]

@@ -29,6 +29,10 @@ public sealed class ChatHub(ChatService chat) : Hub
     public Task<MessageDto> ToggleReaction(Guid messageId, ToggleReactionRequest request) =>
         chat.ToggleReactionAsync(Context.User.GetUserId(), messageId, request, Context.ConnectionAborted);
 
+    [HubMethodName(ChatHubMethods.TogglePin)]
+    public Task<MessageDto> TogglePin(Guid messageId) =>
+        chat.TogglePinAsync(Context.User.GetUserId(), messageId, Context.ConnectionAborted);
+
     [HubMethodName(ChatHubMethods.SetTyping)]
     public Task SetTyping(Guid? conversationId, Guid? channelId, bool isTyping) =>
         chat.SetTypingAsync(Context.User.GetUserId(), conversationId, channelId, isTyping, Context.ConnectionAborted);

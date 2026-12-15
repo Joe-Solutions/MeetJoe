@@ -146,6 +146,8 @@ public class Message
     public const int MaxBodyLength = 8000;
     public const int MaxAttachments = 10;
     public const int MaxPreviewLength = 140;
+    /// <summary>How many messages can stay pinned in one conversation, channel, or meeting.</summary>
+    public const int MaxPinnedPerTarget = 3;
 
     private Message() { }
 
@@ -164,6 +166,10 @@ public class Message
     public DateTimeOffset? EditedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
 
+    /// <summary>When set, the message is pinned at the top of its chat for everyone.</summary>
+    public DateTimeOffset? PinnedAt { get; private set; }
+    public Guid? PinnedByUserId { get; private set; }
+
     /// <summary>Number of direct replies. Kept in sync when replies are added or soft-deleted.</summary>
     public int ReplyCount { get; private set; }
 
@@ -172,11 +178,13 @@ public class Message
     public string? LinkPreviewDescription { get; private set; }
 
     public User Sender { get; private set; } = null!;
+    public User? PinnedBy { get; private set; }
     public Message? Parent { get; private set; }
     public List<Attachment> Attachments { get; private set; } = [];
     public List<MessageReaction> Reactions { get; private set; } = [];
 
     public bool IsDeleted => DeletedAt is not null;
+    public bool IsPinned => PinnedAt is not null;
 
     public static Message Create(
         Guid organizationId,
@@ -246,6 +254,20 @@ public class Message
         Body = string.Empty;
         DeletedAt = now;
         EditedAt = null;
+        Unpin();
+    }
+
+    public void Pin(Guid userId, DateTimeOffset now)
+    {
+        EnsureMutable();
+        PinnedAt = now;
+        PinnedByUserId = userId;
+    }
+
+    public void Unpin()
+    {
+        PinnedAt = null;
+        PinnedByUserId = null;
     }
 
     public void AddReply() => ReplyCount++;

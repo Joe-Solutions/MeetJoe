@@ -347,6 +347,32 @@ public class MessageReactionTests
     }
 }
 
+public class MessagePinTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 11, 23, 9, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Pin_and_unpin_toggle_and_delete_clears_the_pin()
+    {
+        var userId = Guid.NewGuid();
+        var message = Message.Create(
+            Guid.NewGuid(), userId, Guid.NewGuid(), null, "Ship it", [], Now);
+
+        Assert.False(message.IsPinned);
+        message.Pin(userId, Now);
+        Assert.True(message.IsPinned);
+        Assert.Equal(userId, message.PinnedByUserId);
+
+        message.Unpin();
+        Assert.False(message.IsPinned);
+
+        message.Pin(userId, Now);
+        message.SoftDelete(Now.AddMinutes(1));
+        Assert.True(message.IsDeleted);
+        Assert.False(message.IsPinned);
+    }
+}
+
 public class ActivityItemTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 23, 9, 0, 0, TimeSpan.Zero);

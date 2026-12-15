@@ -94,6 +94,27 @@ public class ChatViewModelTests
     }
 
     [Fact]
+    public async Task Pinning_a_message_shows_it_in_the_banner_and_unpin_clears_it()
+    {
+        var chat = await LoadedChatAsync();
+        chat.Selected = Find(chat, _world.WithBen);
+        var message = chat.Thread!.Messages[^1];
+
+        await message.TogglePinCommand.ExecuteAsync(null);
+
+        Assert.True(message.IsPinned);
+        Assert.Equal("Unpin", message.PinActionLabel);
+        Assert.True(chat.Thread.HasPinnedMessages);
+        Assert.Equal(message.Id, Assert.Single(chat.Thread.PinnedMessages).Id);
+
+        await message.TogglePinCommand.ExecuteAsync(null);
+
+        Assert.False(message.IsPinned);
+        Assert.Equal("Pin", message.PinActionLabel);
+        Assert.False(chat.Thread.HasPinnedMessages);
+    }
+
+    [Fact]
     public async Task A_message_for_the_open_conversation_appears_and_is_not_counted_as_unread()
     {
         var chat = await LoadedChatAsync();

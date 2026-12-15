@@ -205,7 +205,7 @@ public partial class MessageViewModel : ObservableObject
     private DateTimeOffset? _editedAt;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasBody), nameof(DisplayBody), nameof(CanMutate), nameof(ShowActions))]
+    [NotifyPropertyChangedFor(nameof(HasBody), nameof(DisplayBody), nameof(CanMutate), nameof(ShowActions), nameof(CanPin))]
     private bool _isDeleted;
 
     [ObservableProperty]
@@ -241,6 +241,12 @@ public partial class MessageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasReactions))]
     private IReadOnlyList<ReactionChipViewModel> _reactions = [];
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PinActionLabel))]
+    private bool _isPinned;
+
+    public string PinActionLabel => IsPinned ? "Unpin" : "Pin";
+
     /// <summary>Hover emoji icon opens this picker beside the message (not over the bubble).</summary>
     [ObservableProperty]
     private bool _showReactionPicker;
@@ -266,6 +272,8 @@ public partial class MessageViewModel : ObservableObject
     public string RepliesLabel => ReplyCount == 1 ? "1 reply" : $"{ReplyCount} replies";
     public bool HasReactions => Reactions.Count > 0;
     public bool CanMutate => IsMine && !IsDeleted;
+    /// <summary>Root messages only — replies stay in their thread, not the pin banner.</summary>
+    public bool CanPin => !IsDeleted && ParentMessageId is null;
     public bool ShowActions => !IsDeleted;
     public bool IsEditing => EditDraft is not null;
 
@@ -296,6 +304,7 @@ public partial class MessageViewModel : ObservableObject
             })
             .ToList();
         LinkPreview = message.LinkPreview;
+        IsPinned = message.PinnedAt is not null && !message.IsDeleted;
         EditDraft = null;
         ApplyQuote(message);
     }
@@ -375,6 +384,36 @@ public partial class MessageViewModel : ObservableObject
     [RelayCommand]
     private Task ToggleChipAsync(ReactionChipViewModel chip) =>
         _thread?.ReactToAsync(this, chip.Emoji) ?? Task.CompletedTask;
+
+    [RelayCommand]
+    private Task TogglePinAsync() => _thread?.TogglePinAsync(this) ?? Task.CompletedTask;
+}
+
+/// <summary>One row in the sticky pinned-messages banner above the thread.</summary>
+public partial class PinnedBannerItemViewModel : ObservableObject
+{
+    private readonly MessageThreadViewModel _thread;
+
+    public PinnedBannerItemViewModel(MessageDto message, MessageThreadViewModel thread)
+    {
+        _thread = thread;
+        Id = message.Id;
+        SenderName = message.Sender.DisplayName;
+        Preview = string.IsNullOrWhiteSpace(message.Body)
+            ? (message.Attachments.Count > 0 ? "Attachment" : "Pinned message")
+            : message.Body.Replace('\n', ' ').Trim();
+        if (Preview.Length > 120) Preview = Preview[..119] + "…";
+    }
+
+    public Guid Id { get; }
+    public string SenderName { get; }
+    public string Preview { get; }
+
+    [RelayCommand]
+    private void Jump() => _thread.JumpToPinned(Id);
+
+    [RelayCommand]
+    private Task UnpinAsync() => _thread.UnpinPinnedAsync(Id);
 }
 
 public partial class PendingAttachmentViewModel(FileDto file) : ObservableObject
@@ -489,12 +528,18 @@ public partial class MessageThreadViewModel : ViewModelBase
     public ObservableCollection<MessageViewModel> ThreadReplies { get; } = [];
     public ObservableCollection<PendingAttachmentViewModel> PendingAttachments { get; } = [];
     public ObservableCollection<MentionSuggestion> MentionSuggestions { get; } = [];
+    public ObservableCollection<PinnedBannerItemViewModel> PinnedMessages { get; } = [];
+
+    public bool HasPinnedMessages => PinnedMessages.Count > 0;
 
     /// <summary>Raised after a message is appended so the view can keep the newest in sight.</summary>
     public event Action? MessageAppended;
 
     /// <summary>Raised when the user taps the “New messages” chip — view scrolls to the latest.</summary>
     public event Action? ScrollToLatestRequested;
+
+    /// <summary>Raised when the user taps a pinned banner row — view scrolls that message into sight.</summary>
+    public event Action<Guid>? ScrollToMessageRequested;
 
     /// <summary>
     /// True after open/load/send until the view scrolls to the end. Covers the race where
@@ -645,6 +690,7 @@ public partial class MessageThreadViewModel : ViewModelBase
             _knownIds.Clear();
             foreach (var message in page) Add(message, atEnd: true);
             HasOlder = page.Count >= 50;
+            await RefreshPinnedAsync();
             if (OpenThread is { } open)
             {
                 var refreshed = Messages.FirstOrDefault(m => m.Id == open.Id);
@@ -710,6 +756,7 @@ public partial class MessageThreadViewModel : ViewModelBase
     {
         var existing = Messages.FirstOrDefault(m => m.Id == message.Id);
         if (existing is not null) existing.Apply(message);
+        _ = RefreshPinnedAsync();
 
         if (message.ParentMessageId is { } parentId)
         {
@@ -1001,6 +1048,70 @@ public partial class MessageThreadViewModel : ViewModelBase
         catch (Exception ex)
         {
             ErrorMessage = Describe.Error(ex);
+        }
+    }
+
+    internal async Task TogglePinAsync(MessageViewModel message)
+    {
+        if (message.IsDeleted || message.ParentMessageId is not null) return;
+        ErrorMessage = null;
+        try
+        {
+            var updated = _context.Realtime.IsConnected
+                ? await _context.Realtime.TogglePinAsync(message.Id)
+                : await _context.Api.TogglePinAsync(message.Id);
+            ApplyUpdate(updated);
+            // ApplyUpdate refreshes pins fire-and-forget; await so the banner matches before return.
+            await RefreshPinnedAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = Describe.Error(ex);
+        }
+    }
+
+    internal void JumpToPinned(Guid messageId) => ScrollToMessageRequested?.Invoke(messageId);
+
+    internal Task UnpinPinnedAsync(Guid messageId)
+    {
+        var message = Messages.FirstOrDefault(m => m.Id == messageId);
+        if (message is not null) return TogglePinAsync(message);
+        // Pinned message may be older than the loaded page — still toggle by id.
+        return UnpinByIdAsync(messageId);
+    }
+
+    private async Task UnpinByIdAsync(Guid messageId)
+    {
+        ErrorMessage = null;
+        try
+        {
+            var updated = _context.Realtime.IsConnected
+                ? await _context.Realtime.TogglePinAsync(messageId)
+                : await _context.Api.TogglePinAsync(messageId);
+            ApplyUpdate(updated);
+            await RefreshPinnedAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = Describe.Error(ex);
+        }
+    }
+
+    private async Task RefreshPinnedAsync()
+    {
+        try
+        {
+            var pinned = await _context.Api.GetPinnedMessagesAsync(_conversationId, _channelId);
+            PinnedMessages.Clear();
+            foreach (var message in pinned)
+                PinnedMessages.Add(new PinnedBannerItemViewModel(message, this));
+            OnPropertyChanged(nameof(HasPinnedMessages));
+            foreach (var message in Messages)
+                message.IsPinned = pinned.Any(p => p.Id == message.Id);
+        }
+        catch
+        {
+            // Banner is best-effort; chat still works without it.
         }
     }
 

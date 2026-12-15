@@ -267,9 +267,61 @@ internal sealed class FakeApi : IMeetJoeApi
     public Task<MessageDto> DeleteMessageAsync(Guid messageId, CancellationToken ct = default)
     {
         var message = FindMessage(messageId) ?? throw new ApiException("Message was not found.", 404);
-        var updated = message with { Body = string.Empty, IsDeleted = true, EditedAt = null };
+        var updated = message with { Body = string.Empty, IsDeleted = true, EditedAt = null, PinnedAt = null, PinnedBy = null };
         ReplaceMessage(updated);
         return Task.FromResult(updated);
+    }
+
+    public Task<MessageDto> TogglePinAsync(Guid messageId, CancellationToken ct = default)
+    {
+        var message = FindMessage(messageId) ?? throw new ApiException("Message was not found.", 404);
+        if (message.IsDeleted) throw new ApiException("That message was deleted.", 400);
+        if (message.ParentMessageId is not null)
+            throw new ApiException("Pin a message in the main chat, not a reply.", 400);
+
+        MessageDto updated;
+        if (message.PinnedAt is not null)
+        {
+            updated = message with { PinnedAt = null, PinnedBy = null };
+        }
+        else
+        {
+            var scope = Messages.Values.SelectMany(m => m)
+                .Where(m =>
+                    m.PinnedAt is not null
+                    && m.Id != messageId
+                    && m.ConversationId == message.ConversationId
+                    && m.ChannelId == message.ChannelId
+                    && m.MeetingId == message.MeetingId
+                    && m.ParentMessageId is null)
+                .OrderBy(m => m.PinnedAt)
+                .ToList();
+            while (scope.Count >= 3)
+            {
+                var oldest = scope[0];
+                ReplaceMessage(oldest with { PinnedAt = null, PinnedBy = null });
+                scope.RemoveAt(0);
+            }
+
+            updated = message with { PinnedAt = DateTimeOffset.UtcNow, PinnedBy = MeSummary };
+        }
+
+        ReplaceMessage(updated);
+        return Task.FromResult(updated);
+    }
+
+    public Task<IReadOnlyList<MessageDto>> GetPinnedMessagesAsync(
+        Guid? conversationId, Guid? channelId, CancellationToken ct = default)
+    {
+        var pinned = Messages.Values.SelectMany(m => m)
+            .Where(m => m.PinnedAt is not null
+                        && !m.IsDeleted
+                        && m.ParentMessageId is null
+                        && m.ConversationId == conversationId
+                        && m.ChannelId == channelId)
+            .OrderByDescending(m => m.PinnedAt)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<MessageDto>>(pinned);
     }
 
     public Task<MessageDto> ToggleReactionAsync(Guid messageId, string emoji, CancellationToken ct = default)
@@ -656,6 +708,7 @@ internal sealed class FakeRealtime(FakeApi api) : IRealtimeClient
     public Task<MessageDto> EditMessageAsync(Guid messageId, string body) => api.EditMessageAsync(messageId, body);
     public Task<MessageDto> DeleteMessageAsync(Guid messageId) => api.DeleteMessageAsync(messageId);
     public Task<MessageDto> ToggleReactionAsync(Guid messageId, string emoji) => api.ToggleReactionAsync(messageId, emoji);
+    public Task<MessageDto> TogglePinAsync(Guid messageId) => api.TogglePinAsync(messageId);
     public Task SetTypingAsync(Guid? conversationId, Guid? channelId, bool isTyping) => Task.CompletedTask;
 
     public Task<PresenceDto> SetAvailabilityAsync(PresenceStatus availability)

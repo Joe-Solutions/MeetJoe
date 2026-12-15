@@ -148,6 +148,9 @@ public sealed class RealtimeClient(AppConfig config, IAuthService auth) : IRealt
     public Task<MessageDto> ToggleReactionAsync(Guid messageId, string emoji) =>
         Require(_chat).InvokeAsync<MessageDto>(ChatHubMethods.ToggleReaction, messageId, new ToggleReactionRequest(emoji));
 
+    public Task<MessageDto> TogglePinAsync(Guid messageId) =>
+        Require(_chat).InvokeAsync<MessageDto>(ChatHubMethods.TogglePin, messageId);
+
     public Task SetTypingAsync(Guid? conversationId, Guid? channelId, bool isTyping) =>
         Require(_chat).SendAsync(ChatHubMethods.SetTyping, conversationId, channelId, isTyping);
 

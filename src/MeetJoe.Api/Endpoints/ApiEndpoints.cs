@@ -199,6 +199,18 @@ internal static class ApiEndpoints
         api.MapPost("/messages/{id:guid}/reactions",
             (Guid id, ToggleReactionRequest request, ClaimsPrincipal user, ChatService chat, CancellationToken ct) =>
                 chat.ToggleReactionAsync(user.GetUserId(), id, request, ct));
+        api.MapPost("/messages/{id:guid}/pin",
+            (Guid id, ClaimsPrincipal user, ChatService chat, CancellationToken ct) =>
+                chat.TogglePinAsync(user.GetUserId(), id, ct));
+        api.MapGet("/conversations/{id:guid}/pinned",
+            (Guid id, ClaimsPrincipal user, ChatService chat, CancellationToken ct) =>
+                chat.GetPinnedMessagesAsync(user.GetUserId(), id, null, null, ct));
+        api.MapGet("/channels/{id:guid}/pinned",
+            (Guid id, ClaimsPrincipal user, ChatService chat, CancellationToken ct) =>
+                chat.GetPinnedMessagesAsync(user.GetUserId(), null, id, null, ct));
+        api.MapGet("/meetings/{id:guid}/pinned",
+            (Guid id, ClaimsPrincipal user, ChatService chat, CancellationToken ct) =>
+                chat.GetPinnedMessagesAsync(user.GetUserId(), null, null, id, ct));
     }
 
     private static void MapActivity(RouteGroupBuilder api)

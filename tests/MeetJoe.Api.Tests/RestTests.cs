@@ -481,9 +481,16 @@ public class ChatTests(ApiFactory api)
         // Same frozen clock → tie-break by display name.
         Assert.Equal(["Ana", "Ben"], bothThumb.Reactors!.Select(r => r.DisplayName).ToArray());
 
+        var pinned = await ana.PostAsync<MessageDto>($"/api/messages/{root.Id}/pin", new { });
+        Assert.NotNull(pinned.PinnedAt);
+        Assert.Equal("Ana", pinned.PinnedBy?.DisplayName);
+        var pinnedList = await ana.GetAsync<List<MessageDto>>($"/api/conversations/{conversation.Id}/pinned");
+        Assert.Contains(pinnedList, m => m.Id == root.Id);
+
         var deleted = await ana.DeleteAsync<MessageDto>($"/api/messages/{root.Id}");
         Assert.True(deleted.IsDeleted);
         Assert.Equal(string.Empty, deleted.Body);
+        Assert.Null(deleted.PinnedAt);
 
         var activity = await ana.GetAsync<List<ActivityDto>>($"/api/orgs/{org.Id}/activity");
         Assert.Contains(activity, a => a.Kind == ActivityKind.Reply);

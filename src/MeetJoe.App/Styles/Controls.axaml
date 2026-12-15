@@ -547,7 +547,7 @@
   <Style Selector="StackPanel.message-sideactions">
     <Setter Property="DockPanel.Dock" Value="Right" />
     <Setter Property="Margin" Value="4,0,0,0" />
-    <Setter Property="MinWidth" Value="68" />
+    <Setter Property="MinWidth" Value="96" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Opacity" Value="0" />
     <Setter Property="IsHitTestVisible" Value="True" />
@@ -643,6 +643,18 @@
   <Style Selector="Button.hovericon.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+  </Style>
+  <Style Selector="Button.hovericon.pinned">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+  </Style>
+
+  <Style Selector="Border.pinned-banner">
+    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="12,8" />
   </Style>
 
   <Style Selector="ItemsControl.messagereactions.mine">
