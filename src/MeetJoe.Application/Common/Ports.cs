@@ -79,7 +79,14 @@ public sealed record MeetingConnection(string ServerUrl, string Token);
 /// <summary>Issues short-lived credentials for the media SFU.</summary>
 public interface IMeetingTokenIssuer
 {
-    MeetingConnection Issue(string roomName, Guid userId, string displayName, bool canPublish = true, bool roomAdmin = false);
+    /// <summary>
+    /// Signs a join token whose LiveKit identity is the user id. <paramref name="identitySuffix"/> makes the
+    /// identity unique per connection (<c>{userId}~{suffix}</c>) so two browsers using one guest invite
+    /// do not evict each other (LiveKit drops the older connection on a duplicate identity).
+    /// </summary>
+    MeetingConnection Issue(
+        string roomName, Guid userId, string displayName, bool canPublish = true, bool roomAdmin = false,
+        string? identitySuffix = null);
 }
 
 /// <summary>Outbound email (SMTP or logged sink in development).</summary>

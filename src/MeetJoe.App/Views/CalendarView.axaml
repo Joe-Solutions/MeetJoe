@@ -130,10 +130,10 @@
                                   IsVisible="{Binding CanCancel}"
                                   Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).CancelMeetingCommand}"
                                   CommandParameter="{Binding}" />
-                          <TextBlock Classes="muted small" Text="Meeting Ended" VerticalAlignment="Center"
-                                     IsVisible="{Binding HasEnded}" />
+                          <TextBlock Classes="muted small" Text="{Binding ReadOnlyText}" VerticalAlignment="Center"
+                                     IsVisible="{Binding IsReadOnly}" />
                         </StackPanel>
-                        <StackPanel Spacing="4" Margin="0,6,0,0" IsVisible="{Binding HasGuestInvites}">
+                        <StackPanel Spacing="4" Margin="0,6,0,0" IsVisible="{Binding ShowGuestLinks}">
                           <TextBlock Classes="muted small" Text="Guest join links (copy to resend)" />
                           <ItemsControl ItemsSource="{Binding GuestInvites}">
                             <ItemsControl.ItemTemplate>
@@ -228,6 +228,8 @@
                                     IsVisible="{Binding CanCancel}"
                                     Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).CancelMeetingCommand}"
                                     CommandParameter="{Binding}" />
+                            <TextBlock Classes="muted small" Text="{Binding ReadOnlyText}" VerticalAlignment="Center"
+                                       IsVisible="{Binding IsReadOnly}" />
                           </StackPanel>
                         </StackPanel>
                       </Border>
@@ -418,11 +420,11 @@
                                   IsVisible="{Binding CanCancel}"
                                   Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).CancelMeetingCommand}"
                                   CommandParameter="{Binding}" />
-                          <TextBlock Classes="muted small" Text="Meeting Ended"
-                                     VerticalAlignment="Center" IsVisible="{Binding HasEnded}" />
+                          <TextBlock Classes="muted small" Text="{Binding ReadOnlyText}"
+                                     VerticalAlignment="Center" IsVisible="{Binding IsReadOnly}" />
                         </StackPanel>
                       </Grid>
-                      <StackPanel Spacing="4" IsVisible="{Binding HasGuestInvites}">
+                      <StackPanel Spacing="4" IsVisible="{Binding ShowGuestLinks}">
                         <TextBlock Classes="muted small" Text="Guest join links (copy to resend)" />
                         <ItemsControl ItemsSource="{Binding GuestInvites}">
                           <ItemsControl.ItemTemplate>

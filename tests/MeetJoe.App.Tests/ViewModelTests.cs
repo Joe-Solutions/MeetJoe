@@ -411,6 +411,73 @@ public class CalendarViewModelTests
     }
 
     [Fact]
+    public void Ended_meetings_are_read_only_without_guest_links_or_actions()
+    {
+        var link = new MeetingGuestLinkDto("paul@example.com", null, "https://x/join/?token=t");
+        var ended = _world.Api.Meetings[0] with
+        {
+            IsActive = false, GuestInvites = [link], EndsAt = DateTimeOffset.UtcNow.AddHours(-2),
+        };
+
+        var view = new MeetingViewModel(ended, _world.NewSession().People);
+
+        Assert.True(view.IsReadOnly);
+        Assert.True(view.HasGuestInvites);
+        Assert.False(view.ShowGuestLinks);
+        Assert.False(view.CanJoin);
+        Assert.False(view.CanCancel);
+        Assert.Null(view.MyInviteStatus);
+        Assert.Equal("Meeting Ended", view.ReadOnlyText);
+    }
+
+    [Fact]
+    public void Scheduled_meetings_whose_time_has_passed_are_outdated_and_read_only()
+    {
+        var link = new MeetingGuestLinkDto("paul@example.com", null, "https://x/join/?token=t");
+        var past = DateTimeOffset.UtcNow.AddDays(-1);
+        var stale = _world.Api.Meetings[0] with
+        {
+            IsActive = true, IsScheduled = true, StartsAt = past, EndsAt = past.AddHours(1),
+            Participants = [], GuestInvites = [link],
+        };
+
+        var view = new MeetingViewModel(stale, _world.NewSession().People);
+
+        Assert.False(view.HasEnded);
+        Assert.True(view.IsOutdated);
+        Assert.True(view.IsReadOnly);
+        Assert.False(view.CanJoin);
+        Assert.False(view.CanCancel);
+        Assert.False(view.ShowGuestLinks);
+        Assert.Equal("Outdated", view.ReadOnlyText);
+    }
+
+    [Fact]
+    public void Upcoming_and_running_meetings_stay_actionable()
+    {
+        var link = new MeetingGuestLinkDto("paul@example.com", null, "https://x/join/?token=t");
+        var soon = DateTimeOffset.UtcNow.AddHours(1);
+        var upcoming = _world.Api.Meetings[0] with
+        {
+            IsActive = true, IsScheduled = true, StartsAt = soon, EndsAt = soon.AddHours(1), GuestInvites = [link],
+        };
+        var overran = upcoming with
+        {
+            StartsAt = DateTimeOffset.UtcNow.AddHours(-3), EndsAt = DateTimeOffset.UtcNow.AddHours(-2),
+        };
+
+        var future = new MeetingViewModel(upcoming, _world.NewSession().People);
+        var running = new MeetingViewModel(
+            overran with { Participants = [_world.Api.Meetings[0].Host] }, _world.NewSession().People);
+
+        Assert.False(future.IsReadOnly);
+        Assert.True(future.CanJoin);
+        Assert.True(future.ShowGuestLinks);
+        Assert.False(running.IsReadOnly);
+        Assert.True(running.CanJoin);
+    }
+
+    [Fact]
     public async Task Scheduling_uses_the_calendar_day_and_the_picked_clock_time()
     {
         var calendar = new CalendarViewModel(_world.NewSession());

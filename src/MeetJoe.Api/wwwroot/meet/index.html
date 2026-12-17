@@ -934,7 +934,10 @@
     }
 
     /** Tell MeetJoe the guest left so the host People list drops them. */
+    let evictedByDuplicate = false;
     function reportGuestLeave() {
+      // An evicted tab must not mark the guest as gone: another window is still in the call.
+      if (evictedByDuplicate) return;
       if (!isGuest || !inviteToken || guestLeaveReported) return;
       guestLeaveReported = true;
       const leaveUrl = "/api/public/meeting-invites/" + encodeURIComponent(inviteToken) + "/leave";
@@ -2459,10 +2462,21 @@
             showBanner("Sound is blocked. Tap the mic or camera button once to enable audio.");
           }
         })
-        .on(LivekitClient.RoomEvent.Disconnected, () => {
+        .on(LivekitClient.RoomEvent.Disconnected, (reason) => {
           if (intentionalLeave) {
             setStatus("Disconnected", "error");
             if (timerHandle) clearInterval(timerHandle);
+            return;
+          }
+          // Another connection took this identity. Reconnecting would just evict that one in turn
+          // (the two sessions would keep kicking each other), so stop and say why.
+          const dup = LivekitClient.DisconnectReason?.DUPLICATE_IDENTITY;
+          if (dup !== undefined && reason === dup) {
+            // Do not set intentionalLeave: that would report a guest leave and drop the session that took over.
+            evictedByDuplicate = true;
+            setStatus("Disconnected", "error");
+            if (timerHandle) clearInterval(timerHandle);
+            showBanner("You joined this meeting from another window or device, so this one was disconnected.");
             return;
           }
           // LiveKit already retried. One more connect keeps voice up after a

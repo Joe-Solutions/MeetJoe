@@ -1086,6 +1086,41 @@ public class MeetingTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Two_browsers_on_one_guest_link_get_distinct_livekit_identities()
+    {
+        var (org, people) = await api.NewOrganizationAsync("Ana");
+        var ana = people[0];
+        var starts = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var meeting = await ana.PostAsync<MeetingDto>(
+            $"/api/orgs/{org.Id}/meetings/schedule",
+            new ScheduleMeetingRequest(
+                "EOG Demo", "Agenda", starts, starts.AddHours(1), false, null, RecurrenceKind.None, null,
+                ["paul@example.com"]));
+        var inviteToken = Assert.Single(meeting.GuestInvites ?? []).WebJoinUrl.Split("token=", 2)[^1];
+        await ana.PostAsync<MeetingJoinDto>($"/api/meetings/{meeting.Id}/join");
+
+        async Task<GuestJoinDto> JoinAsync()
+        {
+            var res = await api.CreateClient().PostAsJsonAsync(
+                $"/api/public/meeting-invites/{Uri.EscapeDataString(inviteToken)}/join",
+                new GuestJoinRequest("Paul"), ApiFactory.Json);
+            res.EnsureSuccessStatusCode();
+            return (await res.Content.ReadFromJsonAsync<GuestJoinDto>(ApiFactory.Json))!;
+        }
+
+        var first = await JoinAsync();
+        var second = await JoinAsync();
+
+        var firstIdentity = DecodeJwtPayload(first.Token).GetProperty("sub").GetString()!;
+        var secondIdentity = DecodeJwtPayload(second.Token).GetProperty("sub").GetString()!;
+        // Same LiveKit identity would make LiveKit evict the older tab, which then reconnects and evicts the other.
+        Assert.NotEqual(firstIdentity, secondIdentity);
+        Assert.StartsWith(first.GuestUserId.ToString(), firstIdentity);
+        Assert.StartsWith(first.GuestUserId.ToString(), secondIdentity);
+        Assert.Equal(first.GuestUserId, second.GuestUserId);
+    }
+
+    [Fact]
     public async Task Email_guest_leave_removes_them_from_the_people_list()
     {
         var (org, people) = await api.NewOrganizationAsync("Ana");

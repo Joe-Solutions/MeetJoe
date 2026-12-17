@@ -136,8 +136,15 @@ public partial class MeetingViewModel : ObservableObject
     public string RecurrenceText { get; private set; } = string.Empty;
     public bool HasRecurrence => RecurrenceText.Length > 0;
     public bool HasGuestInvites => GuestInvites.Count > 0;
+    /// <summary>A scheduled meeting nobody started whose time window has passed.</summary>
+    public bool IsOutdated { get; private set; }
+    /// <summary>Ended or outdated: the calendar shows it as history, with no actions.</summary>
+    public bool IsReadOnly { get; private set; }
+    public string ReadOnlyText => HasEnded ? "Meeting Ended" : "Outdated";
+    /// <summary>Guest links are only offered for meetings that can still be joined.</summary>
+    public bool ShowGuestLinks => HasGuestInvites && !IsReadOnly;
     /// <summary>Host can cancel a still-active scheduled/live meeting from Calendar.</summary>
-    public bool CanCancel => IsHostedByMe && IsActive;
+    public bool CanCancel => IsHostedByMe && IsActive && !IsReadOnly;
     public InviteStatus? MyInviteStatus { get; private set; }
 
     public void Apply(MeetingDto meeting, PeopleStore people)
@@ -153,7 +160,12 @@ public partial class MeetingViewModel : ObservableObject
         LobbyEnabled = meeting.LobbyEnabled;
         IsActive = meeting.IsActive;
         HasEnded = !meeting.IsActive;
-        CanJoin = meeting.IsActive;
+        IsOutdated = meeting.IsActive
+            && meeting.IsScheduled
+            && meeting.Participants.Count == 0
+            && (meeting.EndsAt ?? meeting.StartsAt.AddHours(1)) < DateTimeOffset.UtcNow;
+        IsReadOnly = HasEnded || IsOutdated;
+        CanJoin = !IsReadOnly;
         Recurrence = meeting.Recurrence;
         Participants = meeting.Participants.Select(people.Get).ToList();
         Lobby = meeting.Lobby.Select(people.Get).ToList();
@@ -161,7 +173,7 @@ public partial class MeetingViewModel : ObservableObject
         GuestInvites = meeting.GuestInvites ?? [];
         RaisedHands = meeting.RaisedHands;
         ChatReadCursors = meeting.ChatReadCursors ?? [];
-        MyInviteStatus = HasEnded
+        MyInviteStatus = IsReadOnly
             ? null
             : meeting.Invites.FirstOrDefault(i => i.UserId == people.MyId)?.Status;
         WhenText = meeting.StartsAt.ToLocalTime().ToString("ddd d MMM · h:mm tt");
@@ -1814,6 +1826,7 @@ public partial class CalendarViewModel : ViewModelBase
     private async Task CopyGuestLinkAsync(MeetingGuestLinkDto? guest)
     {
         if (guest is null || string.IsNullOrWhiteSpace(guest.WebJoinUrl)) return;
+        if (Meetings.Concat(Upcoming).Concat(_scheduledMeetings).Concat(SelectedDayMeetings).FirstOrDefault(m => m.GuestInvites.Contains(guest))?.IsReadOnly == true) return;
         await _context.Platform.CopyTextAsync(guest.WebJoinUrl);
         ScheduleInviteStatus = $"Copied join link for {guest.Email}";
     }
@@ -1860,6 +1873,7 @@ public partial class CalendarViewModel : ViewModelBase
 
     private async Task RespondAsync(MeetingViewModel meeting, InviteStatus status)
     {
+        if (meeting.IsReadOnly) return;
         ErrorMessage = null;
         try
         {
@@ -1875,6 +1889,7 @@ public partial class CalendarViewModel : ViewModelBase
     [RelayCommand]
     private async Task JoinAsync(MeetingViewModel meeting)
     {
+        if (meeting.IsReadOnly) return;
         ErrorMessage = null;
         try
         {

@@ -807,7 +807,10 @@ public sealed class InAppMediaHost : Panel
         if (string.IsNullOrWhiteSpace(payload)) return ids;
         foreach (var part in payload.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (Guid.TryParse(part, out var id))
+            // Guest identities are "{userId}~{connection}"; the host only knows the user id.
+            var tilde = part.IndexOf('~');
+            var raw = tilde >= 0 ? part[..tilde] : part;
+            if (Guid.TryParse(raw, out var id) && !ids.Contains(id))
                 ids.Add(id);
         }
 

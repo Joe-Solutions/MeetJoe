@@ -22,7 +22,8 @@ public sealed class LiveKitOptions
 public sealed class LiveKitTokenIssuer(IOptions<LiveKitOptions> options) : IMeetingTokenIssuer
 {
     public MeetingConnection Issue(
-        string roomName, Guid userId, string displayName, bool canPublish = true, bool roomAdmin = false)
+        string roomName, Guid userId, string displayName, bool canPublish = true, bool roomAdmin = false,
+        string? identitySuffix = null)
     {
         var settings = options.Value;
         if (string.IsNullOrWhiteSpace(settings.Url) || string.IsNullOrWhiteSpace(settings.ApiKey) ||
@@ -30,7 +31,7 @@ public sealed class LiveKitTokenIssuer(IOptions<LiveKitOptions> options) : IMeet
             throw AppException.Unavailable("Meetings are not configured on this server.");
 
         var token = new AccessToken(settings.ApiKey, settings.ApiSecret)
-            .WithIdentity(userId.ToString())
+            .WithIdentity(string.IsNullOrWhiteSpace(identitySuffix) ? userId.ToString() : $"{userId}~{identitySuffix}")
             .WithName(displayName)
             .WithGrants(new VideoGrants
             {
