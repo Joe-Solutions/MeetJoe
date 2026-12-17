@@ -471,10 +471,26 @@ public class ChatTests(ApiFactory api)
         var thumb = Assert.Single(reacted.Reactions!);
         Assert.Equal("👍", thumb.Emoji);
         Assert.Equal(1, thumb.Count);
+        Assert.True(thumb.ReactedByMe);
+        Assert.Equal("Ben", Assert.Single(thumb.Reactors!).DisplayName);
+
+        var both = await ana.PostAsync<MessageDto>($"/api/messages/{root.Id}/reactions", new ToggleReactionRequest("👍"));
+        var bothThumb = Assert.Single(both.Reactions!);
+        Assert.Equal(2, bothThumb.Count);
+        Assert.True(bothThumb.ReactedByMe);
+        // Same frozen clock → tie-break by display name.
+        Assert.Equal(["Ana", "Ben"], bothThumb.Reactors!.Select(r => r.DisplayName).ToArray());
+
+        var pinned = await ana.PostAsync<MessageDto>($"/api/messages/{root.Id}/pin", new { });
+        Assert.NotNull(pinned.PinnedAt);
+        Assert.Equal("Ana", pinned.PinnedBy?.DisplayName);
+        var pinnedList = await ana.GetAsync<List<MessageDto>>($"/api/conversations/{conversation.Id}/pinned");
+        Assert.Contains(pinnedList, m => m.Id == root.Id);
 
         var deleted = await ana.DeleteAsync<MessageDto>($"/api/messages/{root.Id}");
         Assert.True(deleted.IsDeleted);
         Assert.Equal(string.Empty, deleted.Body);
+        Assert.Null(deleted.PinnedAt);
 
         var activity = await ana.GetAsync<List<ActivityDto>>($"/api/orgs/{org.Id}/activity");
         Assert.Contains(activity, a => a.Kind == ActivityKind.Reply);
@@ -1067,6 +1083,41 @@ public class MeetingTests(ApiFactory api)
         Assert.False(string.IsNullOrWhiteSpace(session.ServerUrl));
         Assert.False(string.IsNullOrWhiteSpace(session.Token));
         Assert.True(DecodeJwtPayload(session.Token).GetProperty("video").GetProperty("canPublish").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Two_browsers_on_one_guest_link_get_distinct_livekit_identities()
+    {
+        var (org, people) = await api.NewOrganizationAsync("Ana");
+        var ana = people[0];
+        var starts = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var meeting = await ana.PostAsync<MeetingDto>(
+            $"/api/orgs/{org.Id}/meetings/schedule",
+            new ScheduleMeetingRequest(
+                "EOG Demo", "Agenda", starts, starts.AddHours(1), false, null, RecurrenceKind.None, null,
+                ["paul@example.com"]));
+        var inviteToken = Assert.Single(meeting.GuestInvites ?? []).WebJoinUrl.Split("token=", 2)[^1];
+        await ana.PostAsync<MeetingJoinDto>($"/api/meetings/{meeting.Id}/join");
+
+        async Task<GuestJoinDto> JoinAsync()
+        {
+            var res = await api.CreateClient().PostAsJsonAsync(
+                $"/api/public/meeting-invites/{Uri.EscapeDataString(inviteToken)}/join",
+                new GuestJoinRequest("Paul"), ApiFactory.Json);
+            res.EnsureSuccessStatusCode();
+            return (await res.Content.ReadFromJsonAsync<GuestJoinDto>(ApiFactory.Json))!;
+        }
+
+        var first = await JoinAsync();
+        var second = await JoinAsync();
+
+        var firstIdentity = DecodeJwtPayload(first.Token).GetProperty("sub").GetString()!;
+        var secondIdentity = DecodeJwtPayload(second.Token).GetProperty("sub").GetString()!;
+        // Same LiveKit identity would make LiveKit evict the older tab, which then reconnects and evicts the other.
+        Assert.NotEqual(firstIdentity, secondIdentity);
+        Assert.StartsWith(first.GuestUserId.ToString(), firstIdentity);
+        Assert.StartsWith(first.GuestUserId.ToString(), secondIdentity);
+        Assert.Equal(first.GuestUserId, second.GuestUserId);
     }
 
     [Fact]

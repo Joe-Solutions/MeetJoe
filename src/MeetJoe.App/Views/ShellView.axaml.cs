@@ -458,6 +458,11 @@ public partial class ShellView : UserControl
             };
             host.RecordingTimerChanged += startedAt => _vm?.Calls.ApplyLocalRecordingTimer(startedAt);
             host.RoomRecordingChanged += (on, by, at) => _vm?.Calls.ApplyRoomRecording(on, by, at);
+            host.RecordingContinue += startedAt =>
+            {
+                if (_vm is null) return;
+                _ = _vm.Calls.ContinueRecordingAsync(startedAt);
+            };
             host.SessionStarted += ms => _vm?.Calls.ApplySessionStart(ms);
             host.SessionWarning += () => _vm?.Calls.ApplySessionWarning();
             host.SessionExpired += () =>
@@ -501,6 +506,7 @@ public partial class ShellView : UserControl
             _vm.Calls.ToggleScreenShareHandler = () => host.ToggleScreenShareAsync();
             _vm.Calls.StartRecordingHandler = (url, token, name) => host.StartRecordingAsync(url, token, name);
             _vm.Calls.StopRecordingHandler = () => host.StopRecordingAsync();
+            _vm.Calls.HandoffRecordingHandler = () => host.HandoffRecordingAsync();
         }
 
         host.Show(uri);

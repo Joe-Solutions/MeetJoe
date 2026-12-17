@@ -107,6 +107,8 @@ public interface IMeetJoeApi
     Task<MessageDto> EditMessageAsync(Guid messageId, string body, CancellationToken ct = default);
     Task<MessageDto> DeleteMessageAsync(Guid messageId, CancellationToken ct = default);
     Task<MessageDto> ToggleReactionAsync(Guid messageId, string emoji, CancellationToken ct = default);
+    Task<MessageDto> TogglePinAsync(Guid messageId, CancellationToken ct = default);
+    Task<IReadOnlyList<MessageDto>> GetPinnedMessagesAsync(Guid? conversationId, Guid? channelId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ActivityDto>> GetActivityAsync(Guid organizationId, CancellationToken ct = default);
     Task MarkActivityReadAsync(Guid activityId, CancellationToken ct = default);
@@ -199,6 +201,7 @@ public interface IRealtimeClient
     Task<MessageDto> EditMessageAsync(Guid messageId, string body);
     Task<MessageDto> DeleteMessageAsync(Guid messageId);
     Task<MessageDto> ToggleReactionAsync(Guid messageId, string emoji);
+    Task<MessageDto> TogglePinAsync(Guid messageId);
     Task SetTypingAsync(Guid? conversationId, Guid? channelId, bool isTyping);
     Task<PresenceDto> SetAvailabilityAsync(PresenceStatus availability);
     Task RaiseHandAsync(Guid meetingId);

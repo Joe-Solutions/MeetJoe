@@ -56,6 +56,12 @@ public partial class ConversationViewModel : ObservableObject
 
     [ObservableProperty] private bool _isSelected;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOngoingCall))]
+    private string? _ongoingCallClock;
+
+    public bool HasOngoingCall => OngoingCallClock is not null;
+
     /// <summary>Latest known read cursors for members (from list load + live receipts).</summary>
     public Dictionary<Guid, ReadCursorDto> ReadCursors { get; } = [];
 
@@ -227,16 +233,64 @@ public partial class ChatViewModel : ViewModelBase
     /// <summary>Wired by the shell — finds an active call on this chat the user can return to.</summary>
     public Func<Guid, CallHistoryItemViewModel?>? ActiveCallLookup { get; set; }
 
+    /// <summary>Wired by the shell — active call on this chat, including one the user has not joined yet.</summary>
+    public Func<Guid, CallHistoryItemViewModel?>? OngoingCallLookup { get; set; }
+
+    /// <summary>True when this device is already inside that call (banner says Return).</summary>
+    public Func<Guid, bool>? IsInLocalCall { get; set; }
+
+    /// <summary>Join or return to the ongoing call from the chat banner.</summary>
+    public Func<Guid, Task>? JoinOngoingCallHandler { get; set; }
+
     /// <summary>True when the open chat has a still-active call to rejoin (not a sticky shell bar).</summary>
     public bool CanReturnToActiveCall =>
         Selected is { } selected && ActiveCallLookup?.Invoke(selected.Id) is not null;
 
-    public string CallActionTip => CanReturnToActiveCall ? "Return to call" : "Start call";
+    public string CallActionTip => ShowOngoingCall
+        ? (OngoingCallJoinLabel == "Return" ? "Return to call" : "Join call")
+        : "Start call";
+
+    public CallHistoryItemViewModel? OngoingCall =>
+        Selected is { } selected ? OngoingCallLookup?.Invoke(selected.Id) : null;
+
+    public bool ShowOngoingCall => OngoingCall is not null;
+
+    public string OngoingCallTimeText =>
+        OngoingCall is { } call ? $"Started {call.StartedClockText}" : string.Empty;
+
+    public string OngoingCallJoinLabel =>
+        OngoingCall is { } call && IsInLocalCall?.Invoke(call.Id) == true ? "Return" : "Join";
 
     public void RefreshCallAction()
     {
+        foreach (var conversation in Conversations)
+        {
+            var ongoing = OngoingCallLookup?.Invoke(conversation.Id);
+            conversation.OngoingCallClock = ongoing?.StartedClockText;
+        }
+
         OnPropertyChanged(nameof(CanReturnToActiveCall));
         OnPropertyChanged(nameof(CallActionTip));
+        OnPropertyChanged(nameof(ShowOngoingCall));
+        OnPropertyChanged(nameof(OngoingCallTimeText));
+        OnPropertyChanged(nameof(OngoingCallJoinLabel));
+    }
+
+    partial void OnSelectedChanged(ConversationViewModel? value) => RefreshCallAction();
+
+    [RelayCommand]
+    private async Task JoinOngoingCallAsync()
+    {
+        if (Selected is null || JoinOngoingCallHandler is null || !ShowOngoingCall) return;
+        ErrorMessage = null;
+        try
+        {
+            await JoinOngoingCallHandler(Selected.Id);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = Describe.Error(ex);
+        }
     }
 
     public void Detach()
@@ -282,6 +336,7 @@ public partial class ChatViewModel : ViewModelBase
             IsLoading = false;
             OnPropertyChanged(nameof(HasNoConversations));
             RaiseUnreadChanged();
+            RefreshCallAction();
         }
     }
 

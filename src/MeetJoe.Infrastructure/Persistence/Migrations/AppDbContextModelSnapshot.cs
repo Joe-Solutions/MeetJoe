@@ -650,6 +650,12 @@ namespace MeetJoe.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ParentMessageId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("PinnedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PinnedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("ReplyCount")
                         .HasColumnType("integer");
 
@@ -662,13 +668,21 @@ namespace MeetJoe.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ParentMessageId");
 
+                    b.HasIndex("PinnedByUserId");
+
                     b.HasIndex("SenderId");
 
                     b.HasIndex("ChannelId", "CreatedAt");
 
+                    b.HasIndex("ChannelId", "PinnedAt");
+
                     b.HasIndex("ConversationId", "CreatedAt");
 
+                    b.HasIndex("ConversationId", "PinnedAt");
+
                     b.HasIndex("MeetingId", "CreatedAt");
+
+                    b.HasIndex("MeetingId", "PinnedAt");
 
                     b.ToTable("Messages");
                 });
@@ -1453,6 +1467,11 @@ namespace MeetJoe.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ParentMessageId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("MeetJoe.Domain.User", "PinnedBy")
+                        .WithMany()
+                        .HasForeignKey("PinnedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("MeetJoe.Domain.User", "Sender")
                         .WithMany()
                         .HasForeignKey("SenderId")
@@ -1460,6 +1479,8 @@ namespace MeetJoe.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Parent");
+
+                    b.Navigation("PinnedBy");
 
                     b.Navigation("Sender");
                 });

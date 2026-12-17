@@ -45,6 +45,10 @@
                                  Foreground="{StaticResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis" />
                       <TextBlock Classes="muted small" Text="{Binding Preview}" MaxLines="1"
                                  TextTrimming="CharacterEllipsis" />
+                      <TextBlock FontSize="11.5" FontWeight="SemiBold" MaxLines="1"
+                                 Foreground="{StaticResource Brush.Accent}"
+                                 IsVisible="{Binding HasOngoingCall}"
+                                 Text="{Binding OngoingCallClock, StringFormat=Call · {0}}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="5" Margin="8,0,0,0" VerticalAlignment="Center">
                       <TextBlock Classes="muted" FontSize="11.5" HorizontalAlignment="Right" Text="{Binding TimeText}" />
@@ -75,7 +79,7 @@
 
     <!-- Main stage: the open conversation -->
     <Grid Grid.Column="{Binding StageColumn}" Grid.ColumnSpan="{Binding StageColumnSpan}"
-          RowDefinitions="Auto,*" IsVisible="{Binding HasSelection}">
+          RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasSelection}">
       <Border Classes="stageheader">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
@@ -132,7 +136,21 @@
           </StackPanel>
         </DockPanel>
       </Border>
-      <ContentControl Grid.Row="1" Content="{Binding Thread}" />
+      <Border Grid.Row="1" IsVisible="{Binding ShowOngoingCall}"
+              Background="{StaticResource Brush.AccentSoft}"
+              BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1"
+              Padding="16,10">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="primary" MinHeight="40" MinWidth="88"
+                  VerticalAlignment="Center" Content="{Binding OngoingCallJoinLabel}"
+                  Command="{Binding JoinOngoingCallCommand}" />
+          <StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0">
+            <TextBlock FontWeight="SemiBold" Text="Call in progress" />
+            <TextBlock Classes="muted small" Text="{Binding OngoingCallTimeText}" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+      <ContentControl Grid.Row="2" Content="{Binding Thread}" />
     </Grid>
 
     <!-- Main stage: nothing open (desktop only) -->

@@ -112,7 +112,12 @@ public record UpdateConversationPrefsRequest(bool IsMuted, bool IsPinned, Notify
 
 public record AttachmentDto(Guid FileId, string FileName, string ContentType, long Size);
 
-public record ReactionSummaryDto(string Emoji, int Count, bool ReactedByMe);
+/// <summary>One emoji on a message: how many people used it, whether I did, and who.</summary>
+public record ReactionSummaryDto(
+    string Emoji,
+    int Count,
+    bool ReactedByMe,
+    IReadOnlyList<UserSummaryDto>? Reactors = null);
 
 public record LinkPreviewDto(string Url, string? Title, string? Description);
 
@@ -135,7 +140,10 @@ public record MessageDto(
     UserSummaryDto? ParentSender = null,
     string? ParentBody = null,
     DateTimeOffset? ParentCreatedAt = null,
-    bool ParentIsDeleted = false);
+    bool ParentIsDeleted = false,
+    /// <summary>When set, this message is pinned for everyone in the chat.</summary>
+    DateTimeOffset? PinnedAt = null,
+    UserSummaryDto? PinnedBy = null);
 
 /// <summary>Exactly one of conversation, channel, or meeting is set.</summary>
 public record SendMessageRequest(

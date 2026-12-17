@@ -95,10 +95,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne<Meeting>().WithMany().HasForeignKey(x => x.MeetingId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentMessageId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Sender).WithMany().HasForeignKey(x => x.SenderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.PinnedBy).WithMany().HasForeignKey(x => x.PinnedByUserId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => new { x.ConversationId, x.CreatedAt });
             e.HasIndex(x => new { x.ChannelId, x.CreatedAt });
             e.HasIndex(x => new { x.MeetingId, x.CreatedAt });
             e.HasIndex(x => x.ParentMessageId);
+            e.HasIndex(x => new { x.ConversationId, x.PinnedAt });
+            e.HasIndex(x => new { x.ChannelId, x.PinnedAt });
+            e.HasIndex(x => new { x.MeetingId, x.PinnedAt });
         });
 
         builder.Entity<MessageReaction>(e =>

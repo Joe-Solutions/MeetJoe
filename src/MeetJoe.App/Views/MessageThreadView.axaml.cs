@@ -63,6 +63,7 @@ public partial class MessageThreadView : UserControl
         {
             _thread.MessageAppended -= OnMessageAppended;
             _thread.ScrollToLatestRequested -= OnScrollToLatestRequested;
+            _thread.ScrollToMessageRequested -= OnScrollToMessageRequested;
             _thread.FocusComposerRequested -= OnFocusComposerRequested;
             _thread.FocusEditRequested -= OnFocusEditRequested;
         }
@@ -72,6 +73,7 @@ public partial class MessageThreadView : UserControl
         {
             _thread.MessageAppended += OnMessageAppended;
             _thread.ScrollToLatestRequested += OnScrollToLatestRequested;
+            _thread.ScrollToMessageRequested += OnScrollToMessageRequested;
             _thread.FocusComposerRequested += OnFocusComposerRequested;
             _thread.FocusEditRequested += OnFocusEditRequested;
             _thread.ClearNewMessagesHint();
@@ -81,6 +83,15 @@ public partial class MessageThreadView : UserControl
                 ScheduleScrollToLatest();
         }
     }
+
+    private void OnScrollToMessageRequested(Guid messageId) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            var row = Scroller.GetVisualDescendants()
+                .OfType<Control>()
+                .FirstOrDefault(c => c.DataContext is MessageViewModel message && message.Id == messageId);
+            row?.BringIntoView();
+        }, DispatcherPriority.Loaded);
 
     private void OnFocusComposerRequested() =>
         Dispatcher.UIThread.Post(() =>
@@ -100,6 +111,7 @@ public partial class MessageThreadView : UserControl
             .FirstOrDefault(t => t.Classes.Contains("messageedit") && t.IsEffectivelyVisible);
         if (box is null) return;
         box.Focus();
+        box.BringIntoView();
         if (box.Text is { Length: > 0 } text)
             box.CaretIndex = text.Length;
     }

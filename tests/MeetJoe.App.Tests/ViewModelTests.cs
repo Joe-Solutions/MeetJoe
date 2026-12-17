@@ -29,6 +29,59 @@ public class ChatViewModelTests
     }
 
     [Fact]
+    public async Task Open_group_chat_shows_the_ongoing_call_time_and_a_join_button()
+    {
+        var session = _world.NewSession();
+        var chat = new ChatViewModel(session);
+        await chat.LoadAsync();
+
+        var started = new DateTimeOffset(2026, 12, 2, 8, 36, 0, TimeSpan.Zero);
+        var call = new CallDto(
+            Guid.NewGuid(), _world.LaunchGroup.Id, CallKind.Group, _world.Ben,
+            started, started, null, true,
+            [
+                new CallParticipantDto(_world.Ben.Id, _world.Ben.DisplayName, CallParticipantStatus.Joined),
+                new CallParticipantDto(_world.Ana.Id, _world.Ana.DisplayName, CallParticipantStatus.Ringing),
+            ]);
+        var item = new CallHistoryItemViewModel(call, session.People);
+        chat.OngoingCallLookup = id => id == _world.LaunchGroup.Id ? item : null;
+        chat.IsInLocalCall = _ => false;
+
+        chat.Selected = Find(chat, _world.LaunchGroup);
+
+        Assert.True(chat.ShowOngoingCall);
+        Assert.Equal($"Started {item.StartedClockText}", chat.OngoingCallTimeText);
+        Assert.Equal("Join", chat.OngoingCallJoinLabel);
+        Assert.Equal(item.StartedClockText, Find(chat, _world.LaunchGroup).OngoingCallClock);
+
+        chat.IsInLocalCall = id => id == call.Id;
+        chat.RefreshCallAction();
+        Assert.Equal("Return", chat.OngoingCallJoinLabel);
+    }
+
+    [Fact]
+    public void Reaction_chip_lists_who_reacted_and_labels_me_as_you()
+    {
+        var me = Guid.NewGuid();
+        var chip = new ReactionChipViewModel(
+            Guid.NewGuid(),
+            new ReactionSummaryDto(
+                "👍",
+                3,
+                true,
+                [
+                    new UserSummaryDto(Guid.NewGuid(), "Ben Okafor"),
+                    new UserSummaryDto(me, "Ana Reyes"),
+                    new UserSummaryDto(Guid.NewGuid(), "Chloe Tan"),
+                ]),
+            me);
+
+        Assert.Equal(["Ben Okafor", "You", "Chloe Tan"], chip.Reactors.Select(r => r.DisplayName));
+        Assert.Equal("Ben Okafor, You, and Chloe Tan", chip.PeopleTip);
+        Assert.Equal("Remove your reaction", chip.ToggleActionLabel);
+    }
+
+    [Fact]
     public async Task Opening_a_conversation_shows_its_messages_and_marks_it_read()
     {
         var chat = await LoadedChatAsync();
@@ -38,6 +91,27 @@ public class ChatViewModelTests
         Assert.NotNull(chat.Thread);
         Assert.Equal(0, chat.UnreadTotal);
         Assert.Contains(_world.LaunchGroup.Id, _world.Api.MarkedRead);
+    }
+
+    [Fact]
+    public async Task Pinning_a_message_shows_it_in_the_banner_and_unpin_clears_it()
+    {
+        var chat = await LoadedChatAsync();
+        chat.Selected = Find(chat, _world.WithBen);
+        var message = chat.Thread!.Messages[^1];
+
+        await message.TogglePinCommand.ExecuteAsync(null);
+
+        Assert.True(message.IsPinned);
+        Assert.Equal("Unpin", message.PinActionLabel);
+        Assert.True(chat.Thread.HasPinnedMessages);
+        Assert.Equal(message.Id, Assert.Single(chat.Thread.PinnedMessages).Id);
+
+        await message.TogglePinCommand.ExecuteAsync(null);
+
+        Assert.False(message.IsPinned);
+        Assert.Equal("Pin", message.PinActionLabel);
+        Assert.False(chat.Thread.HasPinnedMessages);
     }
 
     [Fact]
@@ -334,6 +408,73 @@ public class CalendarViewModelTests
         Assert.True(view.HasEnded);
         Assert.False(view.CanJoin);
         Assert.Contains("ended", view.Summary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Ended_meetings_are_read_only_without_guest_links_or_actions()
+    {
+        var link = new MeetingGuestLinkDto("paul@example.com", null, "https://x/join/?token=t");
+        var ended = _world.Api.Meetings[0] with
+        {
+            IsActive = false, GuestInvites = [link], EndsAt = DateTimeOffset.UtcNow.AddHours(-2),
+        };
+
+        var view = new MeetingViewModel(ended, _world.NewSession().People);
+
+        Assert.True(view.IsReadOnly);
+        Assert.True(view.HasGuestInvites);
+        Assert.False(view.ShowGuestLinks);
+        Assert.False(view.CanJoin);
+        Assert.False(view.CanCancel);
+        Assert.Null(view.MyInviteStatus);
+        Assert.Equal("Meeting Ended", view.ReadOnlyText);
+    }
+
+    [Fact]
+    public void Scheduled_meetings_whose_time_has_passed_are_outdated_and_read_only()
+    {
+        var link = new MeetingGuestLinkDto("paul@example.com", null, "https://x/join/?token=t");
+        var past = DateTimeOffset.UtcNow.AddDays(-1);
+        var stale = _world.Api.Meetings[0] with
+        {
+            IsActive = true, IsScheduled = true, StartsAt = past, EndsAt = past.AddHours(1),
+            Participants = [], GuestInvites = [link],
+        };
+
+        var view = new MeetingViewModel(stale, _world.NewSession().People);
+
+        Assert.False(view.HasEnded);
+        Assert.True(view.IsOutdated);
+        Assert.True(view.IsReadOnly);
+        Assert.False(view.CanJoin);
+        Assert.False(view.CanCancel);
+        Assert.False(view.ShowGuestLinks);
+        Assert.Equal("Outdated", view.ReadOnlyText);
+    }
+
+    [Fact]
+    public void Upcoming_and_running_meetings_stay_actionable()
+    {
+        var link = new MeetingGuestLinkDto("paul@example.com", null, "https://x/join/?token=t");
+        var soon = DateTimeOffset.UtcNow.AddHours(1);
+        var upcoming = _world.Api.Meetings[0] with
+        {
+            IsActive = true, IsScheduled = true, StartsAt = soon, EndsAt = soon.AddHours(1), GuestInvites = [link],
+        };
+        var overran = upcoming with
+        {
+            StartsAt = DateTimeOffset.UtcNow.AddHours(-3), EndsAt = DateTimeOffset.UtcNow.AddHours(-2),
+        };
+
+        var future = new MeetingViewModel(upcoming, _world.NewSession().People);
+        var running = new MeetingViewModel(
+            overran with { Participants = [_world.Api.Meetings[0].Host] }, _world.NewSession().People);
+
+        Assert.False(future.IsReadOnly);
+        Assert.True(future.CanJoin);
+        Assert.True(future.ShowGuestLinks);
+        Assert.False(running.IsReadOnly);
+        Assert.True(running.CanJoin);
     }
 
     [Fact]

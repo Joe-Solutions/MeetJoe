@@ -228,7 +228,8 @@ public sealed class MeetingService(
         var connection = tokens.Issue(
             meeting.RoomName, user.Id, displayName,
             canPublish: !inLobby,
-            roomAdmin: isHost);
+            roomAdmin: isHost,
+            identitySuffix: NewConnectionSuffix());
         return new GuestJoinDto(
             meeting.Id, connection.ServerUrl, meeting.RoomName, connection.Token, inLobby, displayName, user.Id);
     }
@@ -277,11 +278,15 @@ public sealed class MeetingService(
         var connection = tokens.Issue(
             meeting.RoomName, userId, displayName,
             canPublish: !inLobby,
-            roomAdmin: isHost);
+            roomAdmin: isHost,
+            identitySuffix: NewConnectionSuffix());
         return new GuestJoinDto(
             meeting.Id, connection.ServerUrl, meeting.RoomName, connection.Token,
             inLobby, displayName, userId, IsPresent: true);
     }
+
+    /// <summary>One guest invite can be open in several browsers; each gets its own LiveKit identity.</summary>
+    private static string NewConnectionSuffix() => Guid.NewGuid().ToString("N")[..8];
 
     /// <summary>Load meeting chat for a guest using their invite token (no OpenIddict session).</summary>
     public async Task<IReadOnlyList<MessageDto>> GetGuestMeetingMessagesAsync(

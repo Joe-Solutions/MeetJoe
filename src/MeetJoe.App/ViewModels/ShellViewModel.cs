@@ -119,6 +119,14 @@ public partial class ShellViewModel : ViewModelBase
             await Calls.StartOrReturnForConversationAsync(conversationId, peer);
         };
         Chat.ActiveCallLookup = conversationId => Calls.FindReturnableCall(conversationId);
+        Chat.OngoingCallLookup = conversationId => Calls.FindOngoingCall(conversationId);
+        Chat.IsInLocalCall = callId => Calls.ActiveJoin?.CallId == callId;
+        Chat.JoinOngoingCallHandler = async conversationId =>
+        {
+            var ongoing = Calls.FindOngoingCall(conversationId);
+            if (ongoing is not null)
+                await Calls.JoinFromChatAsync(ongoing);
+        };
         Calls.OpenConversationHandler = async conversationId =>
         {
             Navigate(_chatItem);

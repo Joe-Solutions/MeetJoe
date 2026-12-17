@@ -8,9 +8,38 @@
     <!-- Full conversation (history + composer) accepts file drops. -->
     <Border x:Name="ThreadDropZone" Grid.Row="0" Grid.RowSpan="2"
             Classes="chatdrop">
-      <Grid RowDefinitions="*,Auto">
+      <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Sticky pinned messages (everyone in the chat sees these) -->
+    <Border Grid.Row="0" Classes="pinned-banner" IsVisible="{Binding HasPinnedMessages}"
+            Margin="12,8,12,0">
+      <ItemsControl ItemsSource="{Binding PinnedMessages}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:PinnedBannerItemViewModel">
+            <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
+              <c:Icon Data="{StaticResource Icon.Pin}" Size="14" VerticalAlignment="Center" Margin="0,0,8,0"
+                      TextElement.Foreground="{StaticResource Brush.Accent}" />
+              <Button Grid.Column="1" Classes="ghost" HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Left" Padding="0,4"
+                      Command="{Binding JumpCommand}">
+                <StackPanel Spacing="1" MinWidth="0">
+                  <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding SenderName}"
+                             MaxLines="1" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="muted" FontSize="12" Text="{Binding Preview}"
+                             MaxLines="1" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="ghost square" Width="28" Height="28" MinHeight="28"
+                      Command="{Binding UnpinCommand}" ToolTip.Tip="Unpin">
+                <c:Icon Data="{StaticResource Icon.Close}" Size="12" />
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+
     <!-- Messages -->
-    <ScrollViewer x:Name="Scroller" Grid.Row="0">
+    <ScrollViewer x:Name="Scroller" Grid.Row="1">
       <StackPanel Margin="12,12,12,8" VerticalAlignment="Bottom">
         <Button Classes="ghost tint" HorizontalAlignment="Center" Margin="0,0,0,8"
                 Content="Show earlier messages" Command="{Binding LoadOlderCommand}"
@@ -22,6 +51,7 @@
               <DockPanel Classes="message" Classes.first="{Binding StartsGroup}"
                          Classes.mine="{Binding IsMine}" Classes.continuation="{Binding IsContinuation}"
                          Classes.picking="{Binding ShowReactionPicker}"
+                         Classes.touch="{Binding IsTouchHost}"
                          c:StickyMessageHover.Enable="True">
                 <!-- Fixed gutter so consecutive other-user bubbles share one left edge. Own messages omit this. -->
                 <Panel DockPanel.Dock="Left" Width="44" IsVisible="{Binding !IsMine}">
@@ -83,6 +113,11 @@
                       <Button Classes="hovericon" Command="{Binding BeginReplyCommand}">
                         <c:Icon Data="{StaticResource Icon.Reply}" Size="14" />
                       </Button>
+                      <Button Classes="hovericon" Classes.pinned="{Binding IsPinned}"
+                              Command="{Binding TogglePinCommand}"
+                              IsVisible="{Binding CanPin}">
+                        <c:Icon Data="{StaticResource Icon.Pin}" Size="14" />
+                      </Button>
                       <Button Classes="hovericon" Command="{Binding BeginEditCommand}"
                               IsVisible="{Binding CanMutate}">
                         <c:Icon Data="{StaticResource Icon.Edit}" Size="14" />
@@ -96,8 +131,14 @@
                     <StackPanel Spacing="4" Classes.mine="{Binding IsMine}">
                       <Border Classes="messagebubble" Classes.mine="{Binding IsMine}"
                               Classes.continuation="{Binding IsContinuation}"
+                              Classes.pinned="{Binding IsPinned}"
                               IsVisible="{Binding !IsEditing}">
                         <StackPanel Spacing="6">
+                          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsPinned}">
+                            <c:Icon Data="{StaticResource Icon.Pin}" Size="12"
+                                    TextElement.Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
+                            <TextBlock Classes="muted" FontSize="11" Text="Pinned" VerticalAlignment="Center" />
+                          </StackPanel>
                           <!-- Messenger-style quote of the message this reply references -->
                           <Border Classes="replyquote" Classes.mine="{Binding IsMine}"
                                   IsVisible="{Binding HasQuote}">
@@ -183,9 +224,12 @@
                     </StackPanel>
                   </DockPanel>
 
-                  <StackPanel Spacing="6" IsVisible="{Binding IsEditing}" Margin="0,2,0,0">
+                  <StackPanel Spacing="6" IsVisible="{Binding IsEditing}" Margin="0,2,0,0"
+                              HorizontalAlignment="Stretch">
                     <TextBox Classes="messageedit" Text="{Binding EditDraft}"
-                             AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120"
+                             AcceptsReturn="True" TextWrapping="Wrap"
+                             HorizontalAlignment="Stretch"
+                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
                              Watermark="Edit message" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Button Classes="primary" Content="Save" Command="{Binding SaveEditCommand}"
@@ -205,11 +249,37 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:ReactionChipViewModel">
+                        <!-- Tap/click opens who reacted (works on phone too). Toggle is inside the flyout. -->
                         <Button Classes="reactionchip" Classes.mine="{Binding ReactedByMe}"
                                 Margin="0,0,6,6"
-                                Command="{Binding $parent[ItemsControl].((vm:MessageViewModel)DataContext).ToggleChipCommand}"
-                                CommandParameter="{Binding}"
-                                ToolTip.Tip="Toggle reaction">
+                                ToolTip.Tip="{Binding PeopleTip}">
+                          <Button.Flyout>
+                            <Flyout Placement="Top" ShowMode="Standard">
+                              <Border Classes="message-reactionpeople">
+                                <StackPanel Spacing="8" MinWidth="160" MaxWidth="240">
+                                  <TextBlock Classes="muted" FontSize="12" FontWeight="SemiBold"
+                                             Text="{Binding PeopleHeader}" />
+                                  <ItemsControl ItemsSource="{Binding Reactors}"
+                                                IsVisible="{Binding HasNamedReactors}">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate x:DataType="vm:ReactorPersonViewModel">
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="13"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2" />
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                  <TextBlock Classes="muted" FontSize="12"
+                                             Text="Names are not available yet."
+                                             IsVisible="{Binding !HasNamedReactors}" />
+                                  <Button Classes="ghost"
+                                          Content="{Binding ToggleActionLabel}"
+                                          HorizontalAlignment="Stretch"
+                                          Command="{Binding ToggleMineCommand}" />
+                                </StackPanel>
+                              </Border>
+                            </Flyout>
+                          </Button.Flyout>
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock Text="{Binding Emoji}" FontSize="15" VerticalAlignment="Center" />
                             <TextBlock Classes="reactioncount" Text="{Binding Count}" VerticalAlignment="Center" />
@@ -233,14 +303,14 @@
     </ScrollViewer>
 
     <!-- Nothing here yet -->
-    <StackPanel Grid.Row="0" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6"
+    <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6"
                 IsVisible="{Binding IsEmpty}">
       <TextBlock Classes="h2" HorizontalAlignment="Center" Text="No messages yet" />
       <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Say hello to get things started." />
     </StackPanel>
 
     <!-- Composer + floating “New messages” chip (upper-right of the field) -->
-    <Panel Grid.Row="1">
+    <Panel Grid.Row="2">
     <StackPanel x:Name="ComposerBar" Margin="12,4,12,12" Spacing="6">
       <TextBlock Classes="muted small" Text="{Binding TypingText}"
                  IsVisible="{Binding TypingText, Converter={x:Static ObjectConverters.IsNotNull}}" />
